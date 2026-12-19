@@ -2183,7 +2183,7 @@ public class MainActivity extends Activity {
         content.addView(text("GitHub token: "+(tokenPresent?"Encrypted token record exists":"Not connected"),14,ink,true));
         content.addView(text("Storage: Android Storage Access Framework grants access only to folders/files you explicitly select.",12,muted,false));
         content.addView(text("Model: "+(selectedModelUri==null?"No model URI":"One selected document URI with persisted read permission where supported."),12,muted,false));
-        content.addView(text("Package: "+getPackageName()+"\\nAndroid: "+android.os.Build.VERSION.RELEASE+"\\nApp version: "+getPackageManager().getPackageInfo(getPackageName(),0).versionName,12,muted,false));
+        content.addView(text("Package: "+getPackageName()+"\\nAndroid: "+android.os.Build.VERSION.RELEASE+"\\nApp version: "+appVersionName(),12,muted,false));
         content.addView(text("No root access is requested. The local console does not execute arbitrary shell commands. Third-party plugin code is not loaded.",12,muted,false));
         content.addView(action("Disconnect GitHub token",()->new AlertDialog.Builder(this).setTitle("Disconnect GitHub?").setMessage("The encrypted token record and Android Keystore alias will be cleared using the existing disconnect flow.").setNegativeButton("Cancel",null).setPositiveButton("Disconnect",(d,w)->{try{getSharedPreferences("github_secure",MODE_PRIVATE).edit().clear().apply();java.security.KeyStore ks=java.security.KeyStore.getInstance("AndroidKeyStore");ks.load(null);if(ks.containsAlias("droidforge_github_token"))ks.deleteEntry("droidforge_github_token");Toast.makeText(this,"GitHub credentials cleared",Toast.LENGTH_SHORT).show();showSecurityCenter();}catch(Exception e){Toast.makeText(this,e.getMessage(),Toast.LENGTH_LONG).show();}}).show()));
         content.addView(action("← Developer Studio",()->showDeveloperStudio()));
@@ -2199,6 +2199,8 @@ public class MainActivity extends Activity {
         content.addView(text("This screen does not claim to change Android process priority, GPU scheduling or system RAM limits.",12,muted,false));
         content.addView(action("← Developer Studio",()->showDeveloperStudio()));
     }
+
+    private String appVersionName() { try { return getPackageManager().getPackageInfo(getPackageName(),0).versionName; } catch (Exception e) { return "unknown"; } }
 
     private void showIntegrationCenter() {
         base("Integration Center","Status of connected DroidForge modules.");
