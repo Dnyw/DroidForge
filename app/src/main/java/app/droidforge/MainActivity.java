@@ -33,8 +33,10 @@ import java.util.Comparator;
 
 public class MainActivity extends Activity {
     private static final int PICK_FOLDER = 41;
+    private static final int PICK_MODEL = 42;
+    private static final int PICK_BACKUP = 43;
     private LinearLayout root, content;
-    private Uri workspaceUri, currentFolder, currentFile;
+    private Uri workspaceUri, currentFolder, currentFile, selectedModelUri;
     private final ArrayList<Uri> folderStack = new ArrayList<>();
     private LinearLayout fileList;
     private EditText fileSearch;
@@ -62,6 +64,11 @@ public class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        android.content.SharedPreferences suitePrefs = getSharedPreferences("droidforge_suite", MODE_PRIVATE);
+        editorFontSize = suitePrefs.getInt("editor_font_size", 14);
+        wordWrap = suitePrefs.getBoolean("word_wrap", true);
+        String modelUriText = suitePrefs.getString("model_uri", null);
+        if (modelUriText != null) try { selectedModelUri = Uri.parse(modelUriText); } catch (Exception ignored) { }
         showHome();
     }
 
@@ -222,6 +229,14 @@ public class MainActivity extends Activity {
             currentFolder = workspaceUri;
             folderStack.clear();
             showExplorer(workspaceUri);
+        } else if (request == PICK_MODEL) {
+            selectedModelUri = uri;
+            try { getContentResolver().takePersistableUriPermission(uri, data.getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (Exception ignored) { }
+            getSharedPreferences("droidforge_suite", MODE_PRIVATE).edit().putString("model_uri", uri.toString()).putString("model_name", queryDisplayName(uri)).apply();
+            recordDiagnostic("GGUF model reference imported");
+            showModelLibrary();
+        } else if (request == PICK_BACKUP) {
+            restoreWorkspaceBackup(uri);
         }
     }
 
@@ -1848,6 +1863,26 @@ public class MainActivity extends Activity {
         };
         for(int i=0;i<names.length;i++){final int n=i;LinearLayout item=column();item.addView(text(names[i][0],15,ink,true));item.addView(text(names[i][1],12,muted,false));item.addView(action("Open  →",jobs[i]));card(item);}
         content.addView(action("⌂  Home",()->showHome()));
+        content.addView(text("DROIDFORGE 3.0 · BATCHES 21–30",12,blue,true));
+        String[][] next = {
+            {"21 · AI Project Agent","Analyze project files, language mix, TODO markers and source inventory."},
+            {"22 · Local AI Model Library","Import and keep a SAF reference to a GGUF model; inference runtime is not bundled yet."},
+            {"23 · Settings Center","Persist editor font, wrapping and workspace preferences."},
+            {"24 · Plugin Manager","Enable or disable built-in capability switches; third-party code is not executed."},
+            {"25 · Workspace Experience","Quick access to the refreshed project control center and editor preferences."},
+            {"26 · Advanced Templates","Create README, .gitignore, HTML, Python package and Node project starters."},
+            {"27 · Backup & Restore","Create a ZIP snapshot of the selected workspace and restore a validated ZIP."},
+            {"28 · Security Center","Review token storage, model permissions, app identity and safe capability boundaries."},
+            {"29 · Performance Center","Tune editor font/wrapping and inspect workspace size and open-document counts."},
+            {"30 · Integration Center","Check GitHub, local workspace, model library and cloud workflow entry points."}
+        };
+        Runnable[] nextJobs = {
+            () -> showProjectAgent(), () -> showModelLibrary(), () -> showSettingsCenter(),
+            () -> showPluginManager(), () -> showSettingsCenter(), () -> showAdvancedTemplates(),
+            () -> showBackupRestore(), () -> showSecurityCenter(), () -> showPerformanceCenter(),
+            () -> showIntegrationCenter()
+        };
+        for(int i=0;i<next.length;i++){final int n=i;LinearLayout item=column();item.addView(text(next[i][0],15,ink,true));item.addView(text(next[i][1],12,muted,false));item.addView(action("Open  →",nextJobs[i]));card(item);}
         recordDiagnostic("Developer Studio opened");
     }
 
@@ -1967,6 +2002,217 @@ public class MainActivity extends Activity {
             else result="Context: "+currentName+" · "+source.length()+" characters · "+source.split("\\n",-1).length+" lines. Try 'explain' or 'TODO'.";
             answer.setText(result);recordDiagnostic("Offline assistant analyzed current editor");
         }));
+        content.addView(action("← Developer Studio",()->showDeveloperStudio()));
+    }
+
+
+    // DroidForge 3.0 · batches 21–30
+    private void showProjectAgent() {
+        base("AI Project Agent","Local project inventory and static source analysis; no remote upload.");
+        if(workspaceUri==null){content.addView(text("Choose a project folder to begin analysis.",13,muted,false));content.addView(action("Choose project folder",()->pickFolder()));return;}
+        content.addView(text("The agent scans filenames and readable source text on this device. It does not modify files or claim compiler-level understanding.",12,muted,false));
+        content.addView(action("Run project analysis",()->{
+            ArrayList<Uri> files=new ArrayList<>();ArrayList<String> labels=new ArrayList<>();
+            scanProject(workspaceUri,"",files,labels,0);
+            java.util.HashMap<String,Integer> types=new java.util.HashMap<>();
+            int todo=0,fixme=0,read=0,bytes=0;StringBuilder examples=new StringBuilder();
+            for(int i=0;i<files.size();i++){
+                String name=labels.get(i);int dot=name.lastIndexOf('.');String ext=dot>=0?name.substring(dot+1).toLowerCase(java.util.Locale.ROOT):"(no extension)";
+                types.put(ext,types.containsKey(ext)?types.get(ext)+1:1);
+                try(InputStream in=getContentResolver().openInputStream(files.get(i))){
+                    if(in==null)continue;ByteArrayOutputStream out=new ByteArrayOutputStream();byte[] buf=new byte[4096];int n;
+                    while((n=in.read(buf))>0 && bytes<2*1024*1024){out.write(buf,0,n);bytes+=n;}
+                    String body=new String(out.toByteArray(),"UTF-8");read++;
+                    for(String line:body.split("\\n")){if(line.contains("TODO"))todo++;if(line.contains("FIXME"))fixme++;}
+                    if(examples.length()<1200 && (name.endsWith(".java")||name.endsWith(".py")||name.endsWith(".js"))){examples.append(name).append(" · ").append(body.split("\\n",-1).length).append(" lines\n");}
+                }catch(Exception ignored){}
+            }
+            java.util.ArrayList<String> sorted=new java.util.ArrayList<>(types.keySet());java.util.Collections.sort(sorted);
+            StringBuilder report=new StringBuilder("PROJECT ANALYSIS\nFiles indexed: ").append(files.size()).append("\nReadable source files: ").append(read).append("\nSource bytes inspected: ").append(bytes).append("\nTODO markers: ").append(todo).append("\nFIXME markers: ").append(fixme).append("\n\nLANGUAGES / TYPES\n");
+            for(String ext:sorted)report.append(ext).append(": ").append(types.get(ext)).append("\n");
+            report.append("\nSAMPLE FILES\n").append(examples.length()==0?"No source sample found.":examples);
+            report.append("\n\nScope: filename and text heuristics only; no AST, compiler or generative reasoning.");
+            TextView result=text(report.toString(),12,ink,false);result.setTextIsSelectable(true);card(result);recordDiagnostic("Project Agent scan completed: "+files.size()+" files");
+        }));
+        content.addView(action("Open project explorer",()->showExplorer()));
+        content.addView(action("← Developer Studio",()->showDeveloperStudio()));
+    }
+
+    private void showModelLibrary() {
+        base("Local AI Model Library","Manage a local GGUF file reference.");
+        android.content.SharedPreferences prefs=getSharedPreferences("droidforge_suite",MODE_PRIVATE);
+        String name=prefs.getString("model_name","No model selected");
+        content.addView(text("Selected model: "+name,15,ink,true));
+        content.addView(text(selectedModelUri==null?"No model URI stored.":"Model URI is stored through Android's document picker permission.",12,muted,false));
+        content.addView(action("＋ Import GGUF model",()->{
+            Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType("*/*");i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);startActivityForResult(i,PICK_MODEL);
+        }));
+        if(selectedModelUri!=null)content.addView(action("Check selected model file",()->{
+            try(InputStream in=getContentResolver().openInputStream(selectedModelUri)){
+                if(in==null)throw new IOException("Cannot open model URI");
+                String n=prefs.getString("model_name","model file");long size=-1;Cursor c=getContentResolver().query(selectedModelUri,null,null,null,null);
+                if(c!=null){try{if(c.moveToFirst()){int col=c.getColumnIndex(android.provider.OpenableColumns.SIZE);if(col>=0&&!c.isNull(col))size=c.getLong(col);}}finally{c.close();}}
+                new AlertDialog.Builder(this).setTitle("Model reference").setMessage(n+"\nSize: "+(size>=0?readableSize(size):"unknown")+"\n\nThe file can be opened, but DroidForge does not yet include a GGUF inference runtime.").setPositiveButton("OK",null).show();
+            }catch(Exception e){new AlertDialog.Builder(this).setTitle("Model check failed").setMessage(e.getMessage()).setPositiveButton("OK",null).show();}
+        }));
+        content.addView(text("Important: this is model import and permission management only. No model is loaded into RAM and no AI inference is performed in this build.",12,0xFF9A5B12,false));
+        content.addView(action("Clear selected model",()->{selectedModelUri=null;prefs.edit().remove("model_uri").remove("model_name").apply();showModelLibrary();}));
+        content.addView(action("← Developer Studio",()->showDeveloperStudio()));
+    }
+
+    private void showSettingsCenter() {
+        base("Settings Center","Preferences are stored locally on this device.");
+        android.content.SharedPreferences prefs=getSharedPreferences("droidforge_suite",MODE_PRIVATE);
+        content.addView(text("Editor font size",14,ink,true));
+        SeekBar font=new SeekBar(this);font.setMax(12);font.setProgress(Math.max(0,Math.min(12,editorFontSize-10)));content.addView(font);
+        TextView fontValue=text(editorFontSize+" sp",12,muted,false);content.addView(fontValue);
+        font.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar b,int v,boolean u){fontValue.setText((v+10)+" sp");}public void onStartTrackingTouch(SeekBar b){}public void onStopTrackingTouch(SeekBar b){}});
+        Switch wrap=new Switch(this);wrap.setText("Word wrap");wrap.setChecked(wordWrap);content.addView(wrap);
+        EditText repo=new EditText(this);repo.setSingleLine(true);repo.setHint("Default GitHub repository (owner/name)");repo.setText(prefs.getString("default_repo","Dnyw/DroidForge"));content.addView(repo);
+        content.addView(action("Save settings",()->{
+            editorFontSize=font.getProgress()+10;wordWrap=wrap.isChecked();String r=repo.getText().toString().trim();
+            android.content.SharedPreferences.Editor e=prefs.edit().putInt("editor_font_size",editorFontSize).putBoolean("word_wrap",wordWrap);
+            if(r.matches("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")){e.putString("default_repo",r);githubRepository=r;}
+            e.apply();Toast.makeText(this,"Settings saved",Toast.LENGTH_SHORT).show();recordDiagnostic("Settings updated");
+        }));
+        content.addView(text("Preferences apply to new editor sessions. Repository changes are accepted only in owner/name format.",12,muted,false));
+        content.addView(action("← Developer Studio",()->showDeveloperStudio()));
+    }
+
+    private void showPluginManager() {
+        base("Plugin Manager","Built-in capability switches · isolated from executable third-party code.");
+        String[] ids={"git_tools","project_agent","template_pack","model_library","cloud_tasks"};
+        String[] labels={"GitHub tools","Project Agent","Template pack","GGUF model library","Cloud build tasks"};
+        String[] details={"Repository, issue and pull request screens","Local project inventory and static analysis","Starter project files","Model URI management only","Predefined GitHub Actions workflows"};
+        android.content.SharedPreferences p=getSharedPreferences("droidforge_plugins",MODE_PRIVATE);
+        for(int i=0;i<ids.length;i++){final String id=ids[i];LinearLayout item=column();item.addView(text(labels[i],15,ink,true));item.addView(text(details[i],12,muted,false));Switch sw=new Switch(this);sw.setChecked(p.getBoolean(id,true));sw.setOnCheckedChangeListener((b,v)->p.edit().putBoolean(id,v).apply());item.addView(sw);card(item);}
+        content.addView(text("This manager toggles visibility/availability flags for built-in modules. It does not download or execute arbitrary plugin APKs or scripts.",12,muted,false));
+        content.addView(action("← Developer Studio",()->showDeveloperStudio()));
+    }
+
+    private void showAdvancedTemplates() {
+        base("Advanced Project Templates","Create useful starter files in the selected project root.");
+        if(workspaceUri==null){content.addView(action("Choose project folder",()->pickFolder()));return;}
+        String[] names={"README.md",".gitignore","index.html","requirements.txt","package.json","src/main.py"};
+        String[] labels={"Project README","Git ignore rules","HTML starter page","Python requirements","Node package manifest","Python package entry"};
+        String[] bodies={
+            "# Project\\n\\nDescribe your project, setup steps and usage here.\\n",
+            "*.apk\\n*.aab\\n.gradle/\\nbuild/\\n.DS_Store\\n",
+            "<!doctype html>\\n<html lang=\\"en\\"><head><meta charset=\\"utf-8\\"><meta name=\\"viewport\\" content=\\"width=device-width,initial-scale=1\\"><title>App</title></head><body><main><h1>Hello, DroidForge</h1></main></body></html>\\n",
+            "# Add Python dependencies, one per line.\\n",
+            "{\\n  \\"name\\": \\"droidforge-project\\",\\n  \\"version\\": \\"1.0.0\\",\\n  \\"private\\": true,\\n  \\"scripts\\": { \\"start\\": \\"node index.js\\" }\\n}\\n",
+            "def main():\\n    print(\\"Hello from DroidForge\\")\\n\\nif __name__ == \\"__main__\\":\\n    main()\\n"
+        };
+        for(int i=0;i<names.length;i++){final int n=i;content.addView(action("＋ "+labels[i]+" · "+names[i],()->createTemplateFile(names[n],bodies[n])));}
+        content.addView(text("Files are created in the workspace root. Existing files are not overwritten.",12,muted,false));
+        content.addView(action("← Developer Studio",()->showDeveloperStudio()));
+    }
+
+    private void showBackupRestore() {
+        base("Backup & Restore","Create a ZIP snapshot or restore a ZIP into the selected workspace.");
+        if(workspaceUri==null){content.addView(text("Select a project folder first.",13,muted,false));content.addView(action("Choose project folder",()->pickFolder()));return;}
+        content.addView(text("Backup includes readable files and folder paths under the selected project. Keep the ZIP outside the source folder after creating it.",12,muted,false));
+        content.addView(action("Create workspace ZIP backup",()->createWorkspaceBackup()));
+        content.addView(action("Restore ZIP backup",()->{
+            Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType("application/zip");i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);startActivityForResult(i,PICK_BACKUP);
+        }));
+        content.addView(action("← Developer Studio",()->showDeveloperStudio()));
+    }
+
+    private void createWorkspaceBackup() {
+        try {
+            String fileName="droidforge-backup-"+System.currentTimeMillis()+".zip";
+            Uri zipUri=DocumentsContract.createDocument(getContentResolver(),workspaceUri,"application/zip",fileName);
+            if(zipUri==null)throw new IOException("Cannot create backup in selected folder");
+            OutputStream raw=getContentResolver().openOutputStream(zipUri,"w");if(raw==null)throw new IOException("Cannot open backup output");
+            java.util.zip.ZipOutputStream zip=new java.util.zip.ZipOutputStream(raw);int[] count={0};
+            zipWorkspaceFolder(workspaceUri,"",zip,0,count);zip.finish();zip.close();
+            new AlertDialog.Builder(this).setTitle("Backup created").setMessage(fileName+"\\nFiles archived: "+count[0]+"\\n\\nMove this ZIP outside the project folder to keep it as a separate backup.").setPositiveButton("OK",null).show();
+            recordDiagnostic("Workspace ZIP backup created: "+count[0]+" entries");
+        }catch(Exception e){new AlertDialog.Builder(this).setTitle("Backup failed").setMessage(e.getMessage()).setPositiveButton("OK",null).show();}
+    }
+
+    private void zipWorkspaceFolder(Uri folder,String prefix,java.util.zip.ZipOutputStream zip,int depth,int[] count) throws Exception {
+        if(depth>12||count[0]>=1500)return;String id=folder.equals(workspaceUri)?DocumentsContract.getTreeDocumentId(workspaceUri):DocumentsContract.getDocumentId(folder);
+        Uri children=DocumentsContract.buildChildDocumentsUriUsingTree(workspaceUri,id);
+        Cursor c=getContentResolver().query(children,new String[]{DocumentsContract.Document.COLUMN_DOCUMENT_ID,DocumentsContract.Document.COLUMN_DISPLAY_NAME,DocumentsContract.Document.COLUMN_MIME_TYPE},null,null,null);
+        if(c==null)return;
+        try{while(c.moveToNext()&&count[0]<1500){String name=c.getString(1),mime=c.getString(2);if(name==null||name.startsWith("droidforge-backup-"))continue;
+            String safe=name.replace("\\\\","_").replace("/","_");Uri child=DocumentsContract.buildDocumentUriUsingTree(workspaceUri,c.getString(0));String entry=prefix+safe;
+            if(DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)){zip.putNextEntry(new java.util.zip.ZipEntry(entry+"/"));zip.closeEntry();count[0]++;zipWorkspaceFolder(child,entry+"/",zip,depth+1,count);}
+            else{zip.putNextEntry(new java.util.zip.ZipEntry(entry));try(InputStream in=getContentResolver().openInputStream(child)){if(in!=null){byte[] buf=new byte[8192];int n;while((n=in.read(buf))>0)zip.write(buf,0,n);}}zip.closeEntry();count[0]++;}
+        }}finally{c.close();}
+    }
+
+    private void restoreWorkspaceBackup(Uri backupUri) {
+        if(workspaceUri==null){Toast.makeText(this,"Choose a project folder first",Toast.LENGTH_SHORT).show();return;}
+        new AlertDialog.Builder(this).setTitle("Restore workspace backup?")
+            .setMessage("Files from this ZIP will be added or replaced in the selected project folder. Only safe relative paths are accepted.")
+            .setNegativeButton("Cancel",null).setPositiveButton("Restore",(d,w)->{
+                int restored=0;long total=0;
+                try(InputStream raw=getContentResolver().openInputStream(backupUri);java.util.zip.ZipInputStream zip=new java.util.zip.ZipInputStream(raw)){
+                    java.util.zip.ZipEntry entry;while((entry=zip.getNextEntry())!=null){
+                        String path=entry.getName();if(path==null||path.startsWith("/")||path.contains("..")||path.contains("\\\\")||path.length()>240)continue;
+                        String[] parts=path.split("/");Uri parent=workspaceUri;boolean valid=true;
+                        for(int i=0;i<parts.length-(entry.isDirectory()?0:1);i++){if(parts[i].isEmpty())continue;parent=findOrCreateFolder(parent,parts[i]);if(parent==null){valid=false;break;}}
+                        if(valid&&!entry.isDirectory()&&parts.length>0){String name=parts[parts.length-1];if(name.isEmpty())continue;Uri file=DocumentsContract.createDocument(getContentResolver(),parent,mimeForName(name),name);if(file==null)file=findChildDocument(parent,name);
+                            if(file!=null){try(OutputStream out=getContentResolver().openOutputStream(file,"w")){if(out!=null){byte[] buf=new byte[8192];int n;while((n=zip.read(buf))>0){total+=n;if(total>200L*1024*1024)throw new IOException("Restore size limit exceeded (200 MB)");out.write(buf,0,n);}restored++;}}}
+                        }if(restored>=1000)break;zip.closeEntry();
+                    }
+                    Toast.makeText(this,"Restored "+restored+" files",Toast.LENGTH_LONG).show();recordDiagnostic("Workspace ZIP restored: "+restored+" files");showBackupRestore();
+                }catch(Exception e){new AlertDialog.Builder(this).setTitle("Restore failed").setMessage(e.getMessage()).setPositiveButton("OK",null).show();}
+            }).show();
+    }
+
+    private Uri findChildDocument(Uri folder,String name) {
+        try{String id=folder.equals(workspaceUri)?DocumentsContract.getTreeDocumentId(workspaceUri):DocumentsContract.getDocumentId(folder);Uri children=DocumentsContract.buildChildDocumentsUriUsingTree(workspaceUri,id);
+            Cursor c=getContentResolver().query(children,new String[]{DocumentsContract.Document.COLUMN_DOCUMENT_ID,DocumentsContract.Document.COLUMN_DISPLAY_NAME},null,null,null);
+            if(c!=null)try{while(c.moveToNext())if(name.equals(c.getString(1)))return DocumentsContract.buildDocumentUriUsingTree(workspaceUri,c.getString(0));}finally{c.close();}
+        }catch(Exception ignored){}return null;
+    }
+
+    private Uri findOrCreateFolder(Uri parent,String name) throws Exception {
+        Uri existing=findChildDocument(parent,name);if(existing!=null)return existing;
+        return DocumentsContract.createDocument(getContentResolver(),parent,DocumentsContract.Document.MIME_TYPE_DIR,name);
+    }
+
+    private void showSecurityCenter() {
+        base("Security Center","Review local app security and permission boundaries.");
+        android.content.SharedPreferences tokenPrefs=getSharedPreferences("github_secure",MODE_PRIVATE);
+        boolean tokenPresent=tokenPrefs.contains("iv")&&tokenPrefs.contains("data");
+        content.addView(text("GitHub token: "+(tokenPresent?"Encrypted token record exists":"Not connected"),14,ink,true));
+        content.addView(text("Storage: Android Storage Access Framework grants access only to folders/files you explicitly select.",12,muted,false));
+        content.addView(text("Model: "+(selectedModelUri==null?"No model URI":"One selected document URI with persisted read permission where supported."),12,muted,false));
+        content.addView(text("Package: "+getPackageName()+"\\nAndroid: "+android.os.Build.VERSION.RELEASE+"\\nApp version: "+getPackageManager().getPackageInfo(getPackageName(),0).versionName,12,muted,false));
+        content.addView(text("No root access is requested. The local console does not execute arbitrary shell commands. Third-party plugin code is not loaded.",12,muted,false));
+        content.addView(action("Disconnect GitHub token",()->new AlertDialog.Builder(this).setTitle("Disconnect GitHub?").setMessage("The encrypted token record and Android Keystore alias will be cleared using the existing disconnect flow.").setNegativeButton("Cancel",null).setPositiveButton("Disconnect",(d,w)->{try{getSharedPreferences("github_secure",MODE_PRIVATE).edit().clear().apply();java.security.KeyStore ks=java.security.KeyStore.getInstance("AndroidKeyStore");ks.load(null);if(ks.containsAlias("droidforge_github_token"))ks.deleteEntry("droidforge_github_token");Toast.makeText(this,"GitHub credentials cleared",Toast.LENGTH_SHORT).show();showSecurityCenter();}catch(Exception e){Toast.makeText(this,e.getMessage(),Toast.LENGTH_LONG).show();}}).show()));
+        content.addView(action("← Developer Studio",()->showDeveloperStudio()));
+    }
+
+    private void showPerformanceCenter() {
+        base("Performance Center","Lightweight diagnostics and editor preferences.");
+        content.addView(text("Open editor documents: "+openDocuments.size(),14,ink,true));
+        content.addView(text("Editor font: "+editorFontSize+" sp\\nWord wrap: "+(wordWrap?"On":"Off")+"\\nWorkspace selected: "+(workspaceUri!=null?"Yes":"No"),12,muted,false));
+        content.addView(action("Tune editor settings",()->showSettingsCenter()));
+        content.addView(action("Clear editor undo/redo history",()->{undoStack.clear();redoStack.clear();Toast.makeText(this,"Undo/redo history cleared",Toast.LENGTH_SHORT).show();}));
+        content.addView(action("Refresh workspace inventory",()->showProjectAgent()));
+        content.addView(text("This screen does not claim to change Android process priority, GPU scheduling or system RAM limits.",12,muted,false));
+        content.addView(action("← Developer Studio",()->showDeveloperStudio()));
+    }
+
+    private void showIntegrationCenter() {
+        base("Integration Center","Status of connected DroidForge modules.");
+        android.content.SharedPreferences tp=getSharedPreferences("github_secure",MODE_PRIVATE);
+        android.content.SharedPreferences sp=getSharedPreferences("droidforge_suite",MODE_PRIVATE);
+        String[] rows={"Workspace folder: "+(workspaceUri==null?"Not selected":"Connected"),
+            "GitHub credentials: "+(tp.contains("iv")&&tp.contains("data")?"Encrypted token present":"Not connected"),
+            "GGUF model reference: "+(sp.getString("model_uri",null)==null?"Not imported":"Imported"),
+            "Cloud workflow: .github/workflows/cloud-workspace.yml",
+            "Application package: "+getPackageName(),"Version: "+getPackageManager().getPackageInfo(getPackageName(),0).versionName};
+        for(String value:rows){TextView t=text("• "+value,13,ink,false);t.setPadding(dp(4),dp(9),dp(4),dp(9));card(t);}
+        content.addView(action("Open GitHub",()->showGitHub()));
+        content.addView(action("Open Cloud Workspace",()->showCloudWorkspace()));
+        content.addView(action("Open Model Library",()->showModelLibrary()));
         content.addView(action("← Developer Studio",()->showDeveloperStudio()));
     }
 
