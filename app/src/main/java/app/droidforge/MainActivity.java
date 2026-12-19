@@ -30,6 +30,13 @@ public class MainActivity extends Activity {
     private EditText editor;
     private TextView pathLabel, editorStatus;
     private String currentName = "Untitled.txt";
+    private String savedText = "";
+    private boolean editorDirty = false;
+    private boolean suppressEditorWatch = false;
+    private boolean wordWrap = true;
+    private int editorFontSize = 14;
+    private final ArrayList<String> undoStack = new ArrayList<>();
+    private final ArrayList<String> redoStack = new ArrayList<>();
     private final int bg = 0xFFF5F7FB, ink = 0xFF182230, muted = 0xFF687586;
     private final int blue = 0xFF315EFB, line = 0xFFE4E9F0;
 
@@ -66,6 +73,8 @@ public class MainActivity extends Activity {
     }
 
     private void base(String title, String subtitle) {
+        editor = null;
+        editorStatus = null;
         root = column(); root.setBackgroundColor(bg);
         root.setPadding(dp(20), dp(18), dp(20), dp(12));
         LinearLayout top = row();
@@ -432,21 +441,36 @@ public class MainActivity extends Activity {
     }
 
     private void showEditor(String value) {
+        savedText = value;
+        editorDirty = false;
+        undoStack.clear();
+        redoStack.clear();
         base(currentName, "Code Editor  ·  Plain text");
-        LinearLayout bar = row();
-        bar.addView(text("EDITING FILE", 12, muted, true), new LinearLayout.LayoutParams(0, -2, 1));
-        bar.addView(action("Find", () -> showFindReplace()));
-        bar.addView(action("Save", () -> saveFile()));
-        card(bar);
+        TextView fileState = text("SAVED  ·  " + currentName, 12, muted, true);
+        content.addView(fileState);
+        LinearLayout tools = column();
+        LinearLayout firstRow = row();
+        firstRow.addView(action("Undo", () -> undoEditor()));
+        firstRow.addView(action("Redo", () -> redoEditor()));
+        firstRow.addView(action("A−", () -> changeEditorFont(-1)));
+        firstRow.addView(action("A+", () -> changeEditorFont(1)));
+        firstRow.addView(action(wordWrap ? "Wrap: On" : "Wrap: Off", () -> toggleWordWrap()));
+        tools.addView(firstRow);
+        LinearLayout secondRow = row();
+        secondRow.addView(action("Find", () -> showFindReplace()), new LinearLayout.LayoutParams(0, -2, 1));
+        secondRow.addView(action("Save", () -> saveFile()), new LinearLayout.LayoutParams(0, -2, 1));
+        tools.addView(secondRow);
+        card(tools);
+
         editor = new EditText(this);
         editor.setGravity(Gravity.TOP | Gravity.START);
-        editor.setTextSize(14); editor.setTextColor(0xFFE7EDF7);
+        editor.setTextSize(editorFontSize); editor.setTextColor(0xFFE7EDF7);
         editor.setTypeface(Typeface.MONOSPACE);
         editor.setPadding(dp(14), dp(14), dp(14), dp(14));
         editor.setBackgroundColor(0xFF172231);
         editor.setMinLines(16);
         editor.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        editor.setHorizontallyScrolling(true);
+        editor.setHorizontallyScrolling(!wordWrap);
         editor.setText(value);
         content.addView(editor, new LinearLayout.LayoutParams(-1, -2));
         editorStatus = text("Line 1  ·  Column 1  ·  0 characters", 12, muted, false);
@@ -454,12 +478,88 @@ public class MainActivity extends Activity {
         content.addView(editorStatus);
         updateEditorStatus();
         editor.addTextChangedListener(new TextWatcher() {
-            public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
-            public void onTextChanged(CharSequence s, int start, int before, int count) { updateEditorStatus(); }
+            public void beforeTextChanged(CharSequence old, int start, int count, int after) {
+                if (!suppressEditorWatch && editor != null) {
+                    String previous = old.toString();
+                    if (undoStack.isEmpty() || !undoStack.get(undoStack.size() - 1).equals(previous)) {
+                        undoStack.add(previous);
+                        if (undoStack.size() > 100) undoStack.remove(0);
+                    }
+                    redoStack.clear();
+                }
+            }
+            public void onTextChanged(CharSequence value, int start, int before, int count) {
+                if (!suppressEditorWatch) editorDirty = !value.toString().equals(savedText);
+                fileState.setText((editorDirty ? "UNSAVED CHANGES  ·  " : "SAVED  ·  ") + currentName);
+                fileState.setTextColor(editorDirty ? 0xFFB26A00 : muted);
+                updateEditorStatus();
+            }
             public void afterTextChanged(Editable e) {}
         });
-        Uri returnFolder = currentFolder;
-        content.addView(action("←  Back to files", () -> showExplorer(returnFolder == null ? workspaceUri : returnFolder)));
+        content.addView(action("←  Back to files", () -> confirmUnsaved(() ->
+            showExplorer(currentFolder == null ? workspaceUri : currentFolder))));
+    }
+
+    private void changeEditorFont(int delta) {
+        if (editor == null) return;
+        editorFontSize = Math.max(11, Math.min(24, editorFontSize + delta));
+        editor.setTextSize(editorFontSize);
+    }
+
+    private void toggleWordWrap() {
+        if (editor == null) return;
+        wordWrap = !wordWrap;
+        editor.setHorizontallyScrolling(!wordWrap);
+        Toast.makeText(this, wordWrap ? "Word wrap enabled" : "Word wrap disabled", Toast.LENGTH_SHORT).show();
+        showEditor(editor.getText().toString());
+    }
+
+    private void undoEditor() {
+        if (editor == null || undoStack.isEmpty()) return;
+        String current = editor.getText().toString();
+        redoStack.add(current);
+        String previous = undoStack.remove(undoStack.size() - 1);
+        replaceEditorText(previous);
+    }
+
+    private void redoEditor() {
+        if (editor == null || redoStack.isEmpty()) return;
+        String current = editor.getText().toString();
+        undoStack.add(current);
+        String next = redoStack.remove(redoStack.size() - 1);
+        replaceEditorText(next);
+    }
+
+    private void replaceEditorText(String value) {
+        suppressEditorWatch = true;
+        editor.setText(value);
+        editor.setSelection(editor.length());
+        suppressEditorWatch = false;
+        editorDirty = !value.equals(savedText);
+        updateEditorStatus();
+    }
+
+    private void confirmUnsaved(Runnable proceed) {
+        if (editor == null || !editorDirty) {
+            proceed.run();
+            return;
+        }
+        new AlertDialog.Builder(this)
+            .setTitle("Unsaved changes")
+            .setMessage("Save your changes before leaving this file?")
+            .setNegativeButton("Keep editing", null)
+            .setNeutralButton("Discard", (d, w) -> proceed.run())
+            .setPositiveButton("Save", (d, w) -> {
+                if (saveFile()) proceed.run();
+            }).show();
+    }
+
+    @Override public void onBackPressed() {
+        if (editor != null) {
+            confirmUnsaved(() -> showExplorer(currentFolder == null ? workspaceUri : currentFolder));
+        } else {
+            showHome();
+        }
     }
 
     private void updateEditorStatus() {
@@ -513,15 +613,19 @@ public class MainActivity extends Activity {
         dialog.show();
     }
 
-    private void saveFile() {
-        if (currentFile == null || editor == null) return;
+    private boolean saveFile() {
+        if (currentFile == null || editor == null) return false;
         try {
             OutputStream out = getContentResolver().openOutputStream(currentFile, "wt");
             if (out == null) throw new IOException("Cannot open output stream");
             out.write(editor.getText().toString().getBytes("UTF-8")); out.flush(); out.close();
+            savedText = editor.getText().toString();
+            editorDirty = false;
             Toast.makeText(this, "Saved " + currentName, Toast.LENGTH_SHORT).show();
+            return true;
         } catch (Exception e) {
             Toast.makeText(this, "Save failed: " + e.getMessage(), Toast.LENGTH_LONG).show();
+            return false;
         }
     }
 }
