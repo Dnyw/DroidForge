@@ -153,3 +153,21 @@ This milestone adds a unified Developer Studio entry point and groups ten Androi
 - **Batch 20 — Coding Assistant:** includes an offline, rule-based source-context helper for basic file summaries and TODO/FIXME searches. It is not a generative AI model, compiler, or full bug detector.
 
 The release is version 2.0.0 (versionCode 11). Existing application ID and signing configuration are preserved. Cloud tasks still run on temporary GitHub Actions runners; artifacts and logs are accessed through Actions.
+
+
+## DroidForge 3.0.0 — Project Suite batches 21–30
+
+This milestone adds ten feature areas while preserving the existing Android package ID and signing configuration:
+
+- **Batch 21 — Project Agent:** local project inventory, file-type counts, source-file readability checks and TODO/FIXME marker counts. This is deterministic static analysis, not a generative AI agent or compiler.
+- **Batch 22 — Local AI Model Library:** import and persist a SAF document reference to a GGUF file, inspect its name/size and clear the reference. A GGUF inference runtime is not bundled, so the app does not load or run the model yet.
+- **Batch 23 — Settings Center:** persist editor font size, word-wrap preference and a validated default repository name.
+- **Batch 24 — Plugin Manager:** toggle built-in module flags. Third-party plugin packages or scripts are not downloaded or executed.
+- **Batch 25 — Workspace Experience:** exposes a unified 3.0 control center and quick access to editor/workspace preferences.
+- **Batch 26 — Advanced Templates:** starter README, .gitignore, HTML, Python requirements/package and Node.js manifest files. Existing files are not overwritten.
+- **Batch 27 — Backup & Restore:** create ZIP snapshots in the selected workspace and restore ZIP entries into the selected folder. Restore rejects absolute paths, traversal-like names and excessive entry/size counts. Keep backups outside the project folder after creation.
+- **Batch 28 — Security Center:** inspect local credential/model/workspace boundaries and clear the encrypted GitHub token record plus its Android Keystore alias.
+- **Batch 29 — Performance Center:** inspect open editor document count, adjust font/wrapping preferences and clear undo/redo history. It does not alter Android system scheduling or memory limits.
+- **Batch 30 — Integration Center:** review workspace, GitHub credential, model reference, cloud workflow and app identity status.
+
+The release is **3.0.0 (versionCode 12)**. The package remains `app.droidforge`; the existing Gradle signing configuration is unchanged. Project scanning and backup/restore operate through Android's Storage Access Framework. Cloud builds still run on temporary GitHub Actions runners.
