@@ -441,7 +441,7 @@ public class MainActivity extends Activity {
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Create", (d, w) -> {
                 String name = input.getText().toString().trim();
-                if (name.isEmpty() || name.contains("/") || name.contains("\") || name.equals(".") || name.equals("..")) {
+                if (name.isEmpty() || name.contains("/") || name.contains("\\") || name.equals(".") || name.equals("..")) {
                     Toast.makeText(this, "Enter a valid file name", Toast.LENGTH_SHORT).show();
                     return;
                 }
@@ -475,7 +475,7 @@ public class MainActivity extends Activity {
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Create", (d, w) -> {
                 String name = input.getText().toString().trim();
-                if (name.isEmpty() || name.contains("/") || name.contains("\") || name.equals(".") || name.equals("..")) {
+                if (name.isEmpty() || name.contains("/") || name.contains("\\") || name.equals(".") || name.equals("..")) {
                     Toast.makeText(this, "Enter a valid folder name", Toast.LENGTH_SHORT).show();
                     return;
                 }
@@ -523,7 +523,7 @@ public class MainActivity extends Activity {
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Save", (d, w) -> {
                 String name = input.getText().toString().trim();
-                if (name.isEmpty() || name.contains("/") || name.contains("\") || name.equals(".") || name.equals("..")) {
+                if (name.isEmpty() || name.contains("/") || name.contains("\\") || name.equals(".") || name.equals("..")) {
                     Toast.makeText(this, "Enter a valid name", Toast.LENGTH_SHORT).show();
                     return;
                 }
