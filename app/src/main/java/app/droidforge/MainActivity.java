@@ -237,7 +237,7 @@ public class MainActivity extends Activity {
         String value = editor.getText().toString();
         int line = 1, column = 1;
         for (int i = 0; i < Math.min(pos, value.length()); i++) {
-            if (value.charAt(i) == '\\n') { line++; column = 1; } else column++;
+            if (value.charAt(i) == '\n') { line++; column = 1; } else column++;
         }
         editorStatus.setText("Line " + line + "  ·  Column " + column + "  ·  " + value.length() + " characters");
     }
