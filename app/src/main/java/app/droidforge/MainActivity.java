@@ -4,6 +4,12 @@ import android.app.Activity;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.AsyncTask;
+import org.json.JSONArray;
+import org.json.JSONObject;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.net.URLEncoder;
 import android.provider.DocumentsContract;
 import android.database.Cursor;
 import android.graphics.Typeface;
@@ -42,6 +48,10 @@ public class MainActivity extends Activity {
     private boolean suppressEditorWatch = false;
     private boolean wordWrap = true;
     private int editorFontSize = 14;
+    private String githubRepository = "Dnyw/DroidForge";
+    private String githubSection = "Code";
+    private LinearLayout githubResults;
+    private TextView githubRepoSummary;
     private final ArrayList<String> undoStack = new ArrayList<>();
     private final ArrayList<String> redoStack = new ArrayList<>();
     private final int bg = 0xFFF5F7FB, ink = 0xFF182230, muted = 0xFF687586;
@@ -133,6 +143,7 @@ public class MainActivity extends Activity {
         tools.addView(action("⌘  Code Editor", () -> {
             if (workspaceUri == null) pickFolder(); else showExplorer();
         }));
+        tools.addView(action("◉  GitHub", () -> showGitHub()));
         card(tools);
 
         LinearLayout info = column();
@@ -785,4 +796,261 @@ public class MainActivity extends Activity {
             return false;
         }
     }
+
+    // GitHub-style public repository browser. Mutating operations are intentionally disabled
+    // until a secure OAuth/device authorization flow is added.
+    private void showGitHub() {
+        base("GitHub", "Browse repositories, code, issues and build activity.");
+        LinearLayout repoPanel = column();
+        repoPanel.addView(text("REPOSITORY", 12, muted, true));
+        EditText repoInput = new EditText(this);
+        repoInput.setSingleLine(true);
+        repoInput.setText(githubRepository);
+        repoInput.setHint("owner/repository");
+        repoInput.setTextSize(15);
+        repoPanel.addView(repoInput);
+        LinearLayout repoActions = row();
+        repoActions.addView(action("Open repository", () -> {
+            String value = repoInput.getText().toString().trim();
+            if (!value.matches("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")) {
+                repoInput.setError("Use owner/repository");
+                return;
+            }
+            githubRepository = value;
+            loadGitHubSection(githubSection);
+        }), new LinearLayout.LayoutParams(0, -2, 1));
+        repoActions.addView(action("↻ Refresh", () -> {
+            githubRepository = repoInput.getText().toString().trim();
+            loadGitHubSection(githubSection);
+        }));
+        repoPanel.addView(repoActions);
+        card(repoPanel);
+
+        githubRepoSummary = text("Public repository browser · No sign-in required", 13, muted, false);
+        card(githubRepoSummary);
+
+        HorizontalScrollView navScroll = new HorizontalScrollView(this);
+        navScroll.setHorizontalScrollBarEnabled(false);
+        LinearLayout nav = row();
+        String[] sections = {"Code", "Issues", "Pull requests", "Actions", "Branches", "Commits"};
+        for (String section : sections) {
+            TextView tab = text(section, 13, section.equals(githubSection) ? Color.WHITE : ink, true);
+            tab.setPadding(dp(13), dp(11), dp(13), dp(11));
+            tab.setBackgroundColor(section.equals(githubSection) ? 0xFF24292F : 0xFFE9EEF6);
+            LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(-2, -2);
+            tp.rightMargin = dp(6);
+            nav.addView(tab, tp);
+            tab.setOnClickListener(v -> {
+                githubSection = section;
+                showGitHub();
+                loadGitHubSection(section);
+            });
+        }
+        navScroll.addView(nav);
+        content.addView(navScroll);
+
+        githubResults = column();
+        content.addView(githubResults);
+        LinearLayout bottom = row();
+        bottom.addView(action("← Back", () -> showHome()), new LinearLayout.LayoutParams(0, -2, 1));
+        bottom.addView(action("Open on github.com ↗", () -> {
+            try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/" + githubRepository))); }
+            catch (Exception e) { Toast.makeText(this, "Cannot open browser", Toast.LENGTH_SHORT).show(); }
+        }));
+        content.addView(bottom);
+        loadGitHubSection(githubSection);
+    }
+
+    private void loadGitHubSection(String section) {
+        if (githubResults == null) return;
+        githubResults.removeAllViews();
+        githubResults.addView(text("Loading " + section + "…", 14, muted, false));
+        if (githubRepoSummary != null) githubRepoSummary.setText(githubRepository + "  ·  Loading repository details…");
+        String endpoint;
+        try {
+            String encodedRepo = githubRepository.trim();
+            if (!encodedRepo.matches("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")) throw new IllegalArgumentException("Invalid repository name");
+            if ("Code".equals(section)) endpoint = "contents";
+            else if ("Issues".equals(section)) endpoint = "issues?state=all&per_page=30";
+            else if ("Pull requests".equals(section)) endpoint = "pulls?state=all&per_page=30";
+            else if ("Actions".equals(section)) endpoint = "actions/runs?per_page=20";
+            else if ("Branches".equals(section)) endpoint = "branches?per_page=50";
+            else endpoint = "commits?per_page=30";
+            new GitHubRequestTask(section).execute("https://api.github.com/repos/" + encodedRepo + "/" + endpoint);
+            new GitHubRequestTask("SUMMARY").execute("https://api.github.com/repos/" + encodedRepo);
+        } catch (Exception e) {
+            githubResults.removeAllViews();
+            githubResults.addView(text("Repository name must use owner/repository.", 14, 0xFFB3261E, false));
+        }
+    }
+
+    private class GitHubRequestTask extends AsyncTask<String, Void, String> {
+        private final String section;
+        private String error;
+        GitHubRequestTask(String value) { section = value; }
+        protected String doInBackground(String... urls) {
+            HttpURLConnection connection = null;
+            try {
+                connection = (HttpURLConnection) new URL(urls[0]).openConnection();
+                connection.setRequestMethod("GET");
+                connection.setConnectTimeout(12000);
+                connection.setReadTimeout(12000);
+                connection.setRequestProperty("Accept", "application/vnd.github+json");
+                connection.setRequestProperty("X-GitHub-Api-Version", "2022-11-28");
+                int code = connection.getResponseCode();
+                InputStream stream = code >= 200 && code < 300 ? connection.getInputStream() : connection.getErrorStream();
+                ByteArrayOutputStream out = new ByteArrayOutputStream();
+                byte[] buffer = new byte[4096];
+                int count;
+                while (stream != null && (count = stream.read(buffer)) != -1) out.write(buffer, 0, count);
+                if (code < 200 || code >= 300) {
+                    error = "GitHub API returned HTTP " + code;
+                    return null;
+                }
+                return out.toString("UTF-8");
+            } catch (Exception e) {
+                error = e.getMessage();
+                return null;
+            } finally {
+                if (connection != null) connection.disconnect();
+            }
+        }
+        protected void onPostExecute(String result) {
+            if (isFinishing()) return;
+            if ("SUMMARY".equals(section)) {
+                if (result != null) {
+                    try {
+                        JSONObject repo = new JSONObject(result);
+                        String summary = repo.optString("full_name", githubRepository)
+                            + "  ·  " + (repo.optBoolean("private") ? "Private" : "Public")
+                            + "  ·  ★ " + repo.optInt("stargazers_count")
+                            + "  ·  Forks " + repo.optInt("forks_count")
+                            + "\n" + repo.optString("description", "No description");
+                        if (githubRepoSummary != null) githubRepoSummary.setText(summary);
+                    } catch (Exception ignored) { }
+                }
+                return;
+            }
+            if (githubResults == null) return;
+            githubResults.removeAllViews();
+            if (result == null) {
+                githubResults.addView(text("Could not load data: " + (error == null ? "Unknown error" : error)
+                    + "\nCheck your internet connection or repository name.", 14, 0xFFB3261E, false));
+                return;
+            }
+            try {
+                if ("Actions".equals(section)) renderGitHubActions(new JSONObject(result));
+                else renderGitHubList(new JSONArray(result), section);
+            } catch (Exception e) {
+                githubResults.addView(text("Could not read GitHub response: " + e.getMessage(), 13, 0xFFB3261E, false));
+            }
+        }
+    }
+
+    private void renderGitHubList(JSONArray items, String section) throws Exception {
+        if (items.length() == 0) {
+            githubResults.addView(text("Nothing to show here yet.", 14, muted, false));
+            return;
+        }
+        for (int i = 0; i < items.length(); i++) {
+            JSONObject item = items.getJSONObject(i);
+            LinearLayout entry = column();
+            String title, detail;
+            if ("Code".equals(section)) {
+                title = (item.optString("type").equals("dir") ? "📁  " : "📄  ") + item.optString("name");
+                detail = item.optString("type") + (item.has("size") ? "  ·  " + readableSize(item.optLong("size")) : "");
+                String path = item.optString("path");
+                TextView open = action(title, () -> {
+                    if (item.optString("type").equals("dir")) {
+                        githubRepository = githubRepository;
+                        loadGitHubPath(path);
+                    } else openGitHubFile(path);
+                });
+                entry.addView(open);
+            } else if ("Branches".equals(section)) {
+                title = "⑂  " + item.optString("name");
+                detail = "Commit " + item.optJSONObject("commit").optString("sha", "").substring(0, Math.min(7,
+                    item.optJSONObject("commit").optString("sha", "").length()));
+                entry.addView(action(title, () -> {
+                    githubSection = "Code";
+                    Toast.makeText(this, "Branch: " + item.optString("name") + " · Read-only preview", Toast.LENGTH_SHORT).show();
+                    loadGitHubBranch(item.optString("name"));
+                }));
+            } else if ("Commits".equals(section)) {
+                JSONObject commit = item.optJSONObject("commit");
+                title = commit == null ? "Commit" : commit.optJSONObject("messageObject") == null
+                    ? commit.optString("message", "Commit").split("\\n")[0] : "Commit";
+                if (commit != null) title = commit.optString("message", "Commit").split("\\n")[0];
+                detail = item.optString("sha", "").substring(0, Math.min(7, item.optString("sha", "").length()))
+                    + "  ·  " + (commit == null ? "" : commit.optJSONObject("author") == null ? "" : commit.optJSONObject("author").optString("name"));
+                entry.addView(action("●  " + title, () -> openGitHubCommit(item.optString("sha"))));
+            } else {
+                title = item.optString("title", "(untitled)");
+                detail = "#" + item.optInt("number") + "  ·  " + item.optString("state")
+                    + "  ·  " + (item.optJSONObject("user") == null ? "" : item.optJSONObject("user").optString("login"));
+                if ("Pull requests".equals(section) && item.optBoolean("draft")) detail += "  ·  Draft";
+                entry.addView(action(title, () -> openGitHubWeb(item.optString("html_url"))));
+            }
+            if (!"Code".equals(section) && !"Branches".equals(section) && !"Commits".equals(section)) { }
+            entry.addView(text(detail, 12, muted, false));
+            entry.setPadding(dp(12), dp(12), dp(12), dp(12));
+            entry.setBackgroundColor(Color.WHITE);
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
+            p.bottomMargin = dp(8);
+            githubResults.addView(entry, p);
+        }
+    }
+
+    private void renderGitHubActions(JSONObject payload) throws Exception {
+        JSONArray runs = payload.optJSONArray("workflow_runs");
+        if (runs == null || runs.length() == 0) {
+            githubResults.addView(text("No workflow runs found.", 14, muted, false));
+            return;
+        }
+        for (int i = 0; i < runs.length(); i++) {
+            JSONObject run = runs.getJSONObject(i);
+            String status = run.optString("status");
+            String conclusion = run.optString("conclusion", "in progress");
+            String icon = "completed".equals(status) && "success".equals(conclusion) ? "✓"
+                : "completed".equals(status) ? "×" : "●";
+            LinearLayout entry = column();
+            entry.addView(action(icon + "  " + run.optString("name", "Workflow"), () -> openGitHubWeb(run.optString("html_url"))));
+            entry.addView(text("#" + run.optLong("run_number") + "  ·  " + status + "  ·  " + conclusion
+                + "  ·  " + run.optString("head_branch"), 12, muted, false));
+            entry.setPadding(dp(12), dp(12), dp(12), dp(12));
+            entry.setBackgroundColor(Color.WHITE);
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
+            p.bottomMargin = dp(8);
+            githubResults.addView(entry, p);
+        }
+    }
+
+    private void loadGitHubPath(String path) {
+        githubResults.removeAllViews();
+        githubResults.addView(action("← Repository root", () -> loadGitHubSection("Code")));
+        new GitHubRequestTask("Code").execute("https://api.github.com/repos/" + githubRepository + "/contents/" + Uri.encode(path));
+    }
+
+    private void loadGitHubBranch(String branch) {
+        githubResults.removeAllViews();
+        githubResults.addView(text("Branch: " + branch + "  ·  Read-only code view", 13, muted, false));
+        new GitHubRequestTask("Code").execute("https://api.github.com/repos/" + githubRepository + "/contents?ref=" + Uri.encode(branch));
+    }
+
+    private void openGitHubFile(String path) {
+        try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/" + githubRepository + "/blob/HEAD/" + path))); }
+        catch (Exception ignored) { }
+    }
+
+    private void openGitHubCommit(String sha) {
+        openGitHubWeb("https://github.com/" + githubRepository + "/commit/" + sha);
+    }
+
+    private void openGitHubWeb(String url) {
+        if (url == null || !url.startsWith("https://github.com/")) return;
+        try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); }
+        catch (Exception ignored) { }
+    }
+
+
 }
