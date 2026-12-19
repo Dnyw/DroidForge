@@ -1023,15 +1023,158 @@ public class MainActivity extends Activity {
             String icon = "completed".equals(status) && "success".equals(conclusion) ? "✓"
                 : "completed".equals(status) ? "×" : "●";
             LinearLayout entry = column();
-            entry.addView(action(icon + "  " + run.optString("name", "Workflow"), () -> openGitHubWeb(run.optString("html_url"))));
+            entry.addView(action(icon + "  " + run.optString("name", "Workflow"), () -> openGitHubRunDetails(run.optLong("id"), run.optString("html_url"))));
             entry.addView(text("#" + run.optLong("run_number") + "  ·  " + status + "  ·  " + conclusion
                 + "  ·  " + run.optString("head_branch"), 12, muted, false));
+            entry.addView(action("View run details  →", () -> openGitHubRunDetails(run.optLong("id"), run.optString("html_url"))));
             entry.setPadding(dp(12), dp(12), dp(12), dp(12));
             entry.setBackgroundColor(Color.WHITE);
             LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
             p.bottomMargin = dp(8);
             githubResults.addView(entry, p);
         }
+    }
+
+    private void openGitHubRunDetails(long runId, String webUrl) {
+        base("Workflow run", "Inspect jobs, logs and build outputs.");
+        LinearLayout header = column();
+        header.addView(text("RUN #" + runId, 12, muted, true));
+        header.addView(action("Open run on GitHub ↗", () -> openGitHubWeb(webUrl)));
+        header.addView(action("← Back to Actions", () -> { githubSection = "Actions"; showGitHub(); }));
+        card(header);
+        githubResults = column();
+        githubResults.addView(text("Loading jobs and artifacts…", 14, muted, false));
+        content.addView(githubResults);
+        new GitHubRunDetailsTask(webUrl).execute(runId);
+    }
+
+    private class GitHubRunDetailsTask extends AsyncTask<Long, Void, JSONObject> {
+        private String error;
+        private final String webUrl;
+        GitHubRunDetailsTask(String url) { webUrl = url; }
+        protected JSONObject doInBackground(Long... ids) {
+            try {
+                String token = getGitHubToken();
+                if (token == null) throw new IOException("Connect a GitHub token to inspect private workflow logs.");
+                String baseUrl = "https://api.github.com/repos/" + githubRepository + "/actions/";
+                JSONObject result = new JSONObject();
+                result.put("jobs", requestGitHubJson(baseUrl + "runs/" + ids[0] + "/jobs?per_page=50", token));
+                result.put("artifacts", requestGitHubJson(baseUrl + "runs/" + ids[0] + "/artifacts?per_page=50", token));
+                return result;
+            } catch (Exception e) { error = e.getMessage(); return null; }
+        }
+        protected void onPostExecute(JSONObject result) {
+            if (isFinishing() || githubResults == null) return;
+            githubResults.removeAllViews();
+            if (result == null) {
+                githubResults.addView(text("Could not load workflow details: " + error, 14, 0xFFB3261E, false));
+                githubResults.addView(action("Open run on GitHub ↗", () -> openGitHubWeb(webUrl)));
+                return;
+            }
+            try {
+                JSONObject jobsPayload = result.optJSONObject("jobs");
+                JSONArray jobs = jobsPayload == null ? null : jobsPayload.optJSONArray("jobs");
+                githubResults.addView(text("JOBS  ·  " + (jobs == null ? 0 : jobs.length()), 12, muted, true));
+                if (jobs == null || jobs.length() == 0) {
+                    githubResults.addView(text("No jobs returned for this run.", 14, muted, false));
+                } else {
+                    for (int i = 0; i < jobs.length(); i++) {
+                        JSONObject job = jobs.getJSONObject(i);
+                        long jobId = job.optLong("id");
+                        String conclusion = job.optString("conclusion", job.optString("status", "unknown"));
+                        LinearLayout item = column();
+                        item.setPadding(dp(12), dp(12), dp(12), dp(12));
+                        item.setBackgroundColor(Color.WHITE);
+                        item.addView(text(job.optString("name", "Job"), 15, ink, true));
+                        item.addView(text(job.optString("status") + "  ·  " + conclusion, 12, muted, false));
+                        item.addView(action("View job logs  →", () -> loadGitHubJobLogs(jobId)));
+                        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2); p.bottomMargin = dp(8);
+                        githubResults.addView(item, p);
+                    }
+                }
+                githubResults.addView(text("ARTIFACTS", 12, muted, true));
+                JSONObject artifactPayload = result.optJSONObject("artifacts");
+                JSONArray artifacts = artifactPayload == null ? null : artifactPayload.optJSONArray("artifacts");
+                if (artifacts == null || artifacts.length() == 0) {
+                    githubResults.addView(text("No artifacts attached to this run.", 14, muted, false));
+                } else {
+                    for (int i = 0; i < artifacts.length(); i++) {
+                        JSONObject artifact = artifacts.getJSONObject(i);
+                        String name = artifact.optString("name", "Artifact");
+                        String size = readableSize(artifact.optLong("size_in_bytes", -1));
+                        String expiry = artifact.optString("expires_at", "Unknown expiry");
+                        githubResults.addView(text("📦  " + name + "\n" + size + "  ·  Expires: " + expiry, 13, ink, false));
+                    }
+                    githubResults.addView(action("Open artifacts on GitHub ↗", () -> openGitHubWeb(webUrl)));
+                }
+            } catch (Exception e) {
+                githubResults.addView(text("Could not display run details: " + e.getMessage(), 13, 0xFFB3261E, false));
+            }
+        }
+    }
+
+    private JSONObject requestGitHubJson(String url, String token) throws Exception {
+        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+        c.setRequestMethod("GET");
+        c.setConnectTimeout(12000); c.setReadTimeout(15000);
+        c.setRequestProperty("Authorization", "Bearer " + token);
+        c.setRequestProperty("Accept", "application/vnd.github+json");
+        c.setRequestProperty("X-GitHub-Api-Version", "2022-11-28");
+        int code = c.getResponseCode();
+        InputStream in = code >= 200 && code < 300 ? c.getInputStream() : c.getErrorStream();
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] buffer = new byte[4096]; int n;
+        while (in != null && (n = in.read(buffer)) != -1) out.write(buffer, 0, n);
+        String body = out.toString("UTF-8");
+        c.disconnect();
+        if (code < 200 || code >= 300) throw new IOException("GitHub API HTTP " + code + ": " + body);
+        return new JSONObject(body);
+    }
+
+    private void loadGitHubJobLogs(long jobId) {
+        Toast.makeText(this, "Loading job logs…", Toast.LENGTH_SHORT).show();
+        new AsyncTask<Void, Void, String>() {
+            String error;
+            protected String doInBackground(Void... ignored) {
+                HttpURLConnection c = null;
+                try {
+                    String token = getGitHubToken();
+                    if (token == null) throw new IOException("Connect GitHub first.");
+                    URL url = new URL("https://api.github.com/repos/" + githubRepository + "/actions/jobs/" + jobId + "/logs");
+                    c = (HttpURLConnection) url.openConnection();
+                    c.setInstanceFollowRedirects(true);
+                    c.setConnectTimeout(15000); c.setReadTimeout(30000);
+                    c.setRequestProperty("Authorization", "Bearer " + token);
+                    c.setRequestProperty("Accept", "application/vnd.github+json");
+                    int code = c.getResponseCode();
+                    InputStream in = code >= 200 && code < 300 ? c.getInputStream() : c.getErrorStream();
+                    ByteArrayOutputStream out = new ByteArrayOutputStream();
+                    byte[] buffer = new byte[8192]; int n;
+                    while (in != null && (n = in.read(buffer)) != -1) out.write(buffer, 0, n);
+                    if (code < 200 || code >= 300) throw new IOException("GitHub HTTP " + code + ": " + out.toString("UTF-8"));
+                    String logs = out.toString("UTF-8");
+                    if (logs.length() > 24000) logs = "[Showing last 24,000 characters]\n" + logs.substring(logs.length() - 24000);
+                    return logs;
+                } catch (Exception e) { error = e.getMessage(); return null; }
+                finally { if (c != null) c.disconnect(); }
+            }
+            protected void onPostExecute(String logs) {
+                if (logs == null) {
+                    new AlertDialog.Builder(MainActivity.this).setTitle("Job logs unavailable")
+                        .setMessage(error == null ? "Unknown error" : error).setPositiveButton("OK", null).show();
+                    return;
+                }
+                TextView output = text(logs, 11, 0xFFE7EDF7, false);
+                output.setTypeface(Typeface.MONOSPACE);
+                output.setTextIsSelectable(true);
+                output.setPadding(dp(12), dp(12), dp(12), dp(12));
+                output.setBackgroundColor(0xFF172231);
+                ScrollView scroll = new ScrollView(MainActivity.this);
+                scroll.setFillViewport(true); scroll.addView(output);
+                new AlertDialog.Builder(MainActivity.this).setTitle("Job logs · " + jobId)
+                    .setView(scroll).setPositiveButton("Close", null).show();
+            }
+        }.execute();
     }
 
     private void loadGitHubPath(String path) {
