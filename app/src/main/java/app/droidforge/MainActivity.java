@@ -119,7 +119,7 @@ public class MainActivity extends Activity {
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         LinearLayout nav = row(); nav.setGravity(Gravity.CENTER);
         nav.setPadding(dp(5), dp(7), dp(5), dp(7)); nav.setBackground(shape(Color.WHITE, 24, 0xFFE7ECF3));
-        String[] labels = {"⌂\\nHome", "▤\\nFiles", "◉\\nGitHub", "☁\\nCloud"};
+        String[] labels = {"⌂\nHome", "▤\nFiles", "◉\nGitHub", "☁\nCloud"};
         Runnable[] jobs = {
             () -> showHome(),
             () -> { if (workspaceUri == null) pickFolder(); else showExplorer(); },
@@ -1305,7 +1305,16 @@ public class MainActivity extends Activity {
     }
 
     private void confirmCloudTask(String task) {
-        String label;\n        switch (task) {\n            case "environment": label = "Inspect Ubuntu environment"; break;\n            case "android-build": label = "Build Android debug APK"; break;\n            case "unit-tests": label = "Run unit tests"; break;\n            case "android-lint": label = "Run Android lint"; break;\n            case "dependency-report": label = "Generate dependency report"; break;\n            case "project-audit": label = "Audit project structure"; break;\n            default: Toast.makeText(this, "Unknown cloud task", Toast.LENGTH_SHORT).show(); return;\n        }
+        String label;
+        switch (task) {
+            case "environment": label = "Inspect Ubuntu environment"; break;
+            case "android-build": label = "Build Android debug APK"; break;
+            case "unit-tests": label = "Run unit tests"; break;
+            case "android-lint": label = "Run Android lint"; break;
+            case "dependency-report": label = "Generate dependency report"; break;
+            case "project-audit": label = "Audit project structure"; break;
+            default: Toast.makeText(this, "Unknown cloud task", Toast.LENGTH_SHORT).show(); return;
+        }
         new AlertDialog.Builder(this).setTitle("Start cloud task?")
             .setMessage(label + "\n\nThis starts a temporary GitHub Actions runner for " + githubRepository + ".")
             .setNegativeButton("Cancel", null)
