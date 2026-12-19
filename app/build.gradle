@@ -38,4 +38,7 @@ android {
             }
         }
     }
+
+    // Unit tests for pure project/security utilities.
+    testOptions { unitTests.returnDefaultValues = true }
 }
