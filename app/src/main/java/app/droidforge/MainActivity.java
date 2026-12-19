@@ -28,7 +28,7 @@ public class MainActivity extends Activity {
     private LinearLayout fileList;
     private EditText fileSearch;
     private EditText editor;
-    private TextView pathLabel, editorStatus;
+    private TextView pathLabel, editorStatus, editorFileState, wrapControl;
     private String currentName = "Untitled.txt";
     private String savedText = "";
     private boolean editorDirty = false;
@@ -75,6 +75,8 @@ public class MainActivity extends Activity {
     private void base(String title, String subtitle) {
         editor = null;
         editorStatus = null;
+        editorFileState = null;
+        wrapControl = null;
         root = column(); root.setBackgroundColor(bg);
         root.setPadding(dp(20), dp(18), dp(20), dp(12));
         LinearLayout top = row();
@@ -446,15 +448,16 @@ public class MainActivity extends Activity {
         undoStack.clear();
         redoStack.clear();
         base(currentName, "Code Editor  ·  Plain text");
-        TextView fileState = text("SAVED  ·  " + currentName, 12, muted, true);
-        content.addView(fileState);
+        editorFileState = text("SAVED  ·  " + currentName, 12, muted, true);
+        content.addView(editorFileState);
         LinearLayout tools = column();
         LinearLayout firstRow = row();
         firstRow.addView(action("Undo", () -> undoEditor()));
         firstRow.addView(action("Redo", () -> redoEditor()));
         firstRow.addView(action("A−", () -> changeEditorFont(-1)));
         firstRow.addView(action("A+", () -> changeEditorFont(1)));
-        firstRow.addView(action(wordWrap ? "Wrap: On" : "Wrap: Off", () -> toggleWordWrap()));
+        wrapControl = action(wordWrap ? "Wrap: On" : "Wrap: Off", () -> toggleWordWrap());
+        firstRow.addView(wrapControl);
         tools.addView(firstRow);
         LinearLayout secondRow = row();
         secondRow.addView(action("Find", () -> showFindReplace()), new LinearLayout.LayoutParams(0, -2, 1));
@@ -490,8 +493,6 @@ public class MainActivity extends Activity {
             }
             public void onTextChanged(CharSequence value, int start, int before, int count) {
                 if (!suppressEditorWatch) editorDirty = !value.toString().equals(savedText);
-                fileState.setText((editorDirty ? "UNSAVED CHANGES  ·  " : "SAVED  ·  ") + currentName);
-                fileState.setTextColor(editorDirty ? 0xFFB26A00 : muted);
                 updateEditorStatus();
             }
             public void afterTextChanged(Editable e) {}
@@ -510,8 +511,8 @@ public class MainActivity extends Activity {
         if (editor == null) return;
         wordWrap = !wordWrap;
         editor.setHorizontallyScrolling(!wordWrap);
+        if (wrapControl != null) wrapControl.setText(wordWrap ? "Wrap: On" : "Wrap: Off");
         Toast.makeText(this, wordWrap ? "Word wrap enabled" : "Word wrap disabled", Toast.LENGTH_SHORT).show();
-        showEditor(editor.getText().toString());
     }
 
     private void undoEditor() {
@@ -571,6 +572,10 @@ public class MainActivity extends Activity {
             if (value.charAt(i) == '\n') { line++; column = 1; } else column++;
         }
         editorStatus.setText("Line " + line + "  ·  Column " + column + "  ·  " + value.length() + " characters");
+        if (editorFileState != null) {
+            editorFileState.setText((editorDirty ? "UNSAVED CHANGES  ·  " : "SAVED  ·  ") + currentName);
+            editorFileState.setTextColor(editorDirty ? 0xFFB26A00 : muted);
+        }
     }
 
     private void showFindReplace() {
