@@ -203,6 +203,7 @@ public class MainActivity extends Activity {
         note.addView(text("Your files stay in the folder you choose. Cloud tasks run on temporary GitHub Actions runners; completed artifacts can be downloaded from Actions.",12,0xFF788598,false));
         LinearLayout.LayoutParams np=new LinearLayout.LayoutParams(-1,-2); np.topMargin=dp(16);
         card(note);
+        content.addView(action("⚙  Developer Studio · Batches 11–20", () -> showDeveloperStudio()));
     }
 
     private void pickFolder() {
@@ -615,6 +616,12 @@ public class MainActivity extends Activity {
         thirdRow.addView(action("Snippets", () -> showCodeSnippets()), new LinearLayout.LayoutParams(0, -2, 1));
         thirdRow.addView(action("Go to line", () -> showGoToLine()), new LinearLayout.LayoutParams(0, -2, 1));
         tools.addView(thirdRow);
+        LinearLayout fourthRow = row();
+        fourthRow.addView(action("Indent", () -> indentSelection()), new LinearLayout.LayoutParams(0, -2, 1));
+        fourthRow.addView(action("Unindent", () -> unindentSelection()), new LinearLayout.LayoutParams(0, -2, 1));
+        fourthRow.addView(action("Duplicate line", () -> duplicateCurrentLine()), new LinearLayout.LayoutParams(0, -2, 1));
+        fourthRow.addView(action("Select all", () -> { if (editor != null) editor.selectAll(); }), new LinearLayout.LayoutParams(0, -2, 1));
+        tools.addView(fourthRow);
         card(tools);
 
         editor = new EditText(this);
@@ -1805,6 +1812,162 @@ public class MainActivity extends Activity {
                 else loadGitHubSection(githubSection);
             }catch(Exception e){Toast.makeText(MainActivity.this,kind+" completed",Toast.LENGTH_SHORT).show();loadGitHubSection(githubSection);}
         }
+    }
+
+
+    // DroidForge 2.0: Android-first developer tools with explicit platform boundaries.
+    private void recordDiagnostic(String message) {
+        String line = new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.ROOT).format(new java.util.Date()) + "  " + message;
+        try {
+            File file = new File(getFilesDir(), "droidforge-diagnostics.log");
+            FileOutputStream out = new FileOutputStream(file, true);
+            out.write((line + "\n").getBytes("UTF-8")); out.close();
+        } catch (Exception ignored) { }
+    }
+
+    private void showDeveloperStudio() {
+        base("Developer Studio", "DroidForge 2.0 · feature batches 11–20.");
+        String[][] names = {
+            {"11 · Advanced Code Editor","Indent, unindent, duplicate line, select all, find/replace, snippets and line navigation."},
+            {"12 · Project Explorer","Browse SAF project files, recursively search names and open source files."},
+            {"13 · Local Terminal","Safe built-in console: help, pwd, ls, find and info; not an unrestricted shell."},
+            {"14 · Build System","Run predefined Gradle build, test, lint and dependency tasks on Actions."},
+            {"15 · Debugging","Read DroidForge's own diagnostic log; other apps' Logcat is restricted."},
+            {"16 · Cloud Workspace","Dispatch temporary Ubuntu tasks and inspect Actions history."},
+            {"17 · Remote Development","Use GitHub repository browser, branches, commits, issues and pull requests."},
+            {"18 · Build Automation","Save and rerun a preferred cloud task profile."},
+            {"19 · Dev Templates","Create Java, Python, Node.js or Android Gradle starter files."},
+            {"20 · Coding Assistant","Offline rule-based code helper; not a generative AI model yet."}
+        };
+        Runnable[] jobs = {
+            () -> {if(workspaceUri==null)pickFolder();else showExplorer();},
+            () -> {if(workspaceUri==null)pickFolder();else promptProjectSearch();},
+            () -> showLocalTerminal(), () -> showBuildSystem(), () -> showDiagnostics(),
+            () -> showCloudWorkspace(), () -> showGitHub(), () -> showBuildAutomation(),
+            () -> showProjectTemplates(), () -> showCodingAssistant()
+        };
+        for(int i=0;i<names.length;i++){final int n=i;LinearLayout item=column();item.addView(text(names[i][0],15,ink,true));item.addView(text(names[i][1],12,muted,false));item.addView(action("Open  →",jobs[i]));card(item);}
+        content.addView(action("⌂  Home",()->showHome()));
+        recordDiagnostic("Developer Studio opened");
+    }
+
+    private void indentSelection() {
+        if(editor==null)return; Editable e=editor.getText(); int a=editor.getSelectionStart(),b=editor.getSelectionEnd();
+        int start=e.toString().lastIndexOf("\n",Math.max(0,a-1))+1; int end=e.toString().indexOf("\n",Math.max(a,b));if(end<0)end=e.length();
+        String block=e.subSequence(start,end).toString().replace("\n","\n    ");e.replace(start,end,"    "+block);
+        editor.setSelection(Math.min(editor.length(),a+4),Math.min(editor.length(),b+4));
+    }
+    private void unindentSelection() {
+        if(editor==null)return;Editable e=editor.getText();int a=editor.getSelectionStart(),b=editor.getSelectionEnd();
+        int start=e.toString().lastIndexOf("\n",Math.max(0,a-1))+1;int end=e.toString().indexOf("\n",Math.max(a,b));if(end<0)end=e.length();
+        String[] lines=e.subSequence(start,end).toString().split("\n",-1);StringBuilder out=new StringBuilder();
+        for(int i=0;i<lines.length;i++){if(i>0)out.append("\n");String line=lines[i];out.append(line.startsWith("    ")?line.substring(4):line.startsWith("\t")?line.substring(1):line);}
+        e.replace(start,end,out.toString());editor.setSelection(Math.max(0,a-4),Math.max(0,b-4));
+    }
+    private void duplicateCurrentLine() {
+        if(editor==null)return;Editable e=editor.getText();int c=editor.getSelectionStart();int start=e.toString().lastIndexOf("\n",Math.max(0,c-1))+1;int end=e.toString().indexOf("\n",c);if(end<0)end=e.length();
+        String line=e.subSequence(start,end).toString();e.insert(end,"\n"+line);editor.setSelection(Math.min(editor.length(),end+1+line.length()));
+    }
+
+    private void showLocalTerminal() {
+        base("Local Terminal","Restricted project console · no root or arbitrary shell execution.");
+        TextView out=text("DroidForge Console\nType help for supported commands.\n",12,0xFFE7EDF7,false);out.setTypeface(Typeface.MONOSPACE);out.setTextIsSelectable(true);out.setPadding(dp(12),dp(12),dp(12),dp(12));out.setBackground(shape(0xFF172231,14,0));
+        ScrollView scroll=new ScrollView(this);scroll.addView(out);content.addView(scroll,new LinearLayout.LayoutParams(-1,dp(260)));
+        EditText input=new EditText(this);input.setSingleLine(true);input.setHint("help");content.addView(input);
+        content.addView(action("Run command",()->{
+            String cmd=input.getText().toString().trim();input.setText("");if(cmd.isEmpty())return;
+            String[] p=cmd.split("\\s+",2);String op=p[0].toLowerCase(java.util.Locale.ROOT),arg=p.length>1?p[1]:"";String result;
+            if(op.equals("help"))result="help · pwd · ls · find NAME · info · clear";
+            else if(op.equals("pwd"))result=workspaceUri==null?"No project selected":queryDisplayName(workspaceUri);
+            else if(op.equals("ls"))result=listWorkspaceNames();
+            else if(op.equals("find")){ArrayList<Uri> u=new ArrayList<>();ArrayList<String> n=new ArrayList<>();scanProject(workspaceUri,arg,u,n,0);result=n.isEmpty()?"No matches":android.text.TextUtils.join("\n",n);}
+            else if(op.equals("info"))result="DroidForge 2.0 · Android "+android.os.Build.VERSION.RELEASE+" · "+getPackageName();
+            else if(op.equals("clear")){out.setText("");return;}
+            else result="Unsupported command. This console deliberately does not run arbitrary shell commands.";
+            out.append("$ "+cmd+"\n"+result+"\n\n");recordDiagnostic("Console command: "+op);
+        }));
+        content.addView(action("← Developer Studio",()->showDeveloperStudio()));
+    }
+    private String listWorkspaceNames() {
+        if(workspaceUri==null)return "Choose a project folder first.";Cursor c=null;StringBuilder b=new StringBuilder();
+        try{String id=DocumentsContract.getTreeDocumentId(workspaceUri);Uri children=DocumentsContract.buildChildDocumentsUriUsingTree(workspaceUri,id);
+            c=getContentResolver().query(children,new String[]{DocumentsContract.Document.COLUMN_DISPLAY_NAME,DocumentsContract.Document.COLUMN_MIME_TYPE},null,null,null);
+            if(c!=null)while(c.moveToNext())b.append(DocumentsContract.Document.MIME_TYPE_DIR.equals(c.getString(1))?"[DIR] ":"      ").append(c.getString(0)).append("\n");
+        }catch(Exception e){return e.getMessage();}finally{if(c!=null)c.close();}return b.length()==0?"(empty)":b.toString();
+    }
+
+    private void showBuildSystem() {
+        base("Build System","Predefined Gradle tasks on a temporary GitHub Actions runner.");
+        content.addView(text("Choose a task for the connected repository. Build logs and artifacts are available in Actions.",13,muted,false));
+        content.addView(action("▶ Assemble Android debug APK",()->confirmCloudTask("android-build")));
+        content.addView(action("✓ Unit tests",()->confirmCloudTask("unit-tests")));
+        content.addView(action("⌕ Android lint",()->confirmCloudTask("android-lint")));
+        content.addView(action("▤ Dependency report",()->confirmCloudTask("dependency-report")));
+        content.addView(action("◈ Project audit",()->confirmCloudTask("project-audit")));
+        content.addView(action("View workflow history ↗",()->openGitHubWeb("https://github.com/"+githubRepository+"/actions")));
+        content.addView(action("← Developer Studio",()->showDeveloperStudio()));
+    }
+
+    private void showDiagnostics() {
+        base("Debugging & Diagnostics","DroidForge application events.");
+        content.addView(text("Android restricts access to other apps' private logs. This screen reads only DroidForge's own saved diagnostic events.",12,muted,false));
+        File file=new File(getFilesDir(),"droidforge-diagnostics.log");StringBuilder b=new StringBuilder();
+        try{if(file.exists()){BufferedReader r=new BufferedReader(new InputStreamReader(new FileInputStream(file),"UTF-8"));String line;while((line=r.readLine())!=null)b.append(line).append("\n");r.close();}}catch(Exception e){b.append(e.getMessage());}
+        if(b.length()==0)b.append("No events recorded yet.");
+        TextView log=text(b.toString(),11,0xFFE7EDF7,false);log.setTypeface(Typeface.MONOSPACE);log.setTextIsSelectable(true);log.setPadding(dp(12),dp(12),dp(12),dp(12));log.setBackground(shape(0xFF172231,14,0));card(log);
+        content.addView(action("Refresh",()->showDiagnostics()));
+        content.addView(action("Clear log",()->{try{new FileOutputStream(file,false).close();}catch(Exception ignored){}recordDiagnostic("Log cleared");showDiagnostics();}));
+        content.addView(action("← Developer Studio",()->showDeveloperStudio()));
+    }
+
+    private void showBuildAutomation() {
+        base("Build Automation","Save and rerun a predefined cloud build profile.");
+        String[] tasks={"android-build","unit-tests","android-lint","dependency-report","project-audit","environment"};
+        String[] labels={"Android debug APK","Unit tests","Android lint","Dependency report","Project audit","Ubuntu environment"};
+        android.content.SharedPreferences prefs=getSharedPreferences("build_profiles",MODE_PRIVATE);int old=prefs.getInt("selected",0);
+        Spinner spinner=new Spinner(this);spinner.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,labels));spinner.setSelection(Math.min(old,tasks.length-1));card(spinner);
+        content.addView(action("Save profile",()->{prefs.edit().putInt("selected",spinner.getSelectedItemPosition()).apply();Toast.makeText(this,"Profile saved",Toast.LENGTH_SHORT).show();}));
+        content.addView(action("▶ Run saved profile",()->{int i=prefs.getInt("selected",0);confirmCloudTask(tasks[Math.max(0,Math.min(i,tasks.length-1))]);}));
+        content.addView(action("← Developer Studio",()->showDeveloperStudio()));
+    }
+
+    private void showProjectTemplates() {
+        base("Dev Environment Templates","Create a starter source file in your project root.");
+        if(workspaceUri==null){content.addView(action("Choose project folder",()->pickFolder()));return;}
+        String[] labels={"Java console","Python","Node.js","Android Gradle"};
+        String[] names={"Main.java","main.py","index.js","build.gradle"};
+        String[] bodies={
+            "public class Main {\\n    public static void main(String[] args) {\\n        System.out.println(\\"Hello, DroidForge!\\");\\n    }\\n}\\n",
+            "def main():\\n    print(\\"Hello, DroidForge!\\")\\n\\nif __name__ == \\"__main__\\":\\n    main()\\n",
+            "console.log(\\"Hello, DroidForge!\\");\\n",
+            "plugins { id 'com.android.application' }\\n\\nandroid { namespace 'example.app'; compileSdk 34 }\\n"
+        };
+        for(int i=0;i<labels.length;i++){final int n=i;content.addView(action("＋ "+labels[i],()->createTemplateFile(names[n],bodies[n])));}
+        content.addView(text("These are starter files, not complete SDK installations or configured build environments.",12,muted,false));
+        content.addView(action("← Developer Studio",()->showDeveloperStudio()));
+    }
+    private void createTemplateFile(String name,String body) {
+        try{Uri uri=DocumentsContract.createDocument(getContentResolver(),workspaceUri,mimeForName(name),name);if(uri==null)throw new IOException("Could not create file");
+            OutputStream out=getContentResolver().openOutputStream(uri,"w");if(out==null)throw new IOException("Cannot write file");out.write(body.getBytes("UTF-8"));out.close();Toast.makeText(this,name+" created",Toast.LENGTH_SHORT).show();openFile(uri,name);
+        }catch(Exception e){new AlertDialog.Builder(this).setTitle("Template failed").setMessage(e.getMessage()).setPositiveButton("OK",null).show();}
+    }
+
+    private void showCodingAssistant() {
+        base("Coding Assistant","Offline starter helper · rule-based, not generative AI.");
+        content.addView(text("This release does not call an AI model. It can inspect the active editor text and run simple source checks.",12,muted,false));
+        EditText question=new EditText(this);question.setHint("Ask: explain / find TODO / summarize");question.setMinLines(2);content.addView(question);
+        TextView answer=text("Open a source file, then analyze its context.",13,ink,false);answer.setPadding(dp(12),dp(12),dp(12),dp(12));answer.setBackground(shape(Color.WHITE,14,line));content.addView(answer);
+        content.addView(action("Analyze editor context",()->{
+            String q=question.getText().toString().toLowerCase(java.util.Locale.ROOT);String source=editor==null?"":editor.getText().toString();
+            if(source.isEmpty()&&activeDocument>=0&&activeDocument<openDocuments.size())source=openDocuments.get(activeDocument).text;
+            String result;
+            if(source.isEmpty())result="No active editor context. Open a project source file first.";
+            else if(q.contains("explain")||q.contains("jelaskan"))result="File: "+currentName+"\\nLines: "+source.split("\\n",-1).length+" · Characters: "+source.length()+"\\n\\n"+(source.length()>1600?source.substring(0,1600)+"…":source);
+            else if(q.contains("todo")||q.contains("bug")||q.contains("problem")){StringBuilder found=new StringBuilder();String[] ls=source.split("\\n");for(int i=0;i<ls.length;i++)if(ls[i].contains("TODO")||ls[i].contains("FIXME"))found.append("Line ").append(i+1).append(": ").append(ls[i].trim()).append("\\n");result=found.length()==0?"No TODO/FIXME markers. This is not a compiler or full bug detector.":found.toString();}
+            else result="Context: "+currentName+" · "+source.length()+" characters · "+source.split("\\n",-1).length+" lines. Try 'explain' or 'TODO'.";
+            answer.setText(result);recordDiagnostic("Offline assistant analyzed current editor");
+        }));
+        content.addView(action("← Developer Studio",()->showDeveloperStudio()));
     }
 
 }
