@@ -40,7 +40,7 @@ jobs:
           echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
           yes | "$SDKMANAGER" --licenses >/dev/null || true
           "$SDKMANAGER" --install "platform-tools" "platforms;android-34" "build-tools;34.0.0"
-      - name: Configure persistent APK signing (optional)
+      - name: Configure and validate persistent APK signing (optional)
         env:
           SIGNING_KEY: ${{ secrets.ANDROID_SIGNING_KEY_BASE64 }}
           STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -48,13 +48,33 @@ jobs:
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         shell: bash
         run: |
+          set -euo pipefail
           if [ -n "$SIGNING_KEY" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
-            echo "$SIGNING_KEY" | base64 --decode > "$RUNNER_TEMP/droidforge-release.jks"
-            echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/droidforge-release.jks" >> "$GITHUB_ENV"
-            echo "ANDROID_KEYSTORE_PASSWORD=$STORE_PASSWORD" >> "$GITHUB_ENV"
-            echo "ANDROID_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
-            echo "ANDROID_KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
-            echo "Persistent APK signing enabled."
+            KEYSTORE_FILE="$RUNNER_TEMP/droidforge-release.jks"
+            echo "$SIGNING_KEY" | base64 --decode > "$KEYSTORE_FILE"
+            test -s "$KEYSTORE_FILE"
+
+            echo "Checking PKCS12 keystore and alias..."
+            keytool -list -storetype PKCS12 -keystore "$KEYSTORE_FILE" \
+              -storepass "$STORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null
+
+            echo "Checking private-key password by performing a temporary signing test..."
+            mkdir -p "$RUNNER_TEMP/signing-probe"
+            printf 'DroidForge signing validation\n' > "$RUNNER_TEMP/signing-probe/probe.txt"
+            jar --create --file "$RUNNER_TEMP/signing-probe.jar" \
+              -C "$RUNNER_TEMP/signing-probe" .
+            jarsigner -keystore "$KEYSTORE_FILE" -storetype PKCS12 \
+              -storepass "$STORE_PASSWORD" -keypass "$KEY_PASSWORD" \
+              -signedjar "$RUNNER_TEMP/signing-probe-signed.jar" \
+              "$RUNNER_TEMP/signing-probe.jar" "$KEY_ALIAS" >/dev/null
+
+            {
+              echo "ANDROID_KEYSTORE_PATH=$KEYSTORE_FILE"
+              echo "ANDROID_KEYSTORE_PASSWORD=$STORE_PASSWORD"
+              echo "ANDROID_KEY_ALIAS=$KEY_ALIAS"
+              echo "ANDROID_KEY_PASSWORD=$KEY_PASSWORD"
+            } >> "$GITHUB_ENV"
+            echo "Persistent PKCS12 signing validated successfully."
           else
             echo "::notice::Signing secrets are not configured; using the temporary debug key for this build."
           fi
