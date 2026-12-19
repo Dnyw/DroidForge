@@ -989,7 +989,7 @@ public class MainActivity extends Activity {
             else if ("README".equals(section)) endpoint = "readme";
             else if ("Releases".equals(section)) endpoint = "releases?per_page=30";
             else if ("Tags".equals(section)) endpoint = "tags?per_page=50";
-            else if ("Activity".equals(section)) endpoint = "activity?time_period=week&per_page=30";
+            else if ("Activity".equals(section)) endpoint = "events?per_page=30";
             else if ("Issues".equals(section)) endpoint = "issues?state=all&per_page=30";
             else if ("Pull requests".equals(section)) endpoint = "pulls?state=all&per_page=30";
             else if ("Actions".equals(section)) endpoint = "actions/runs?per_page=20";
