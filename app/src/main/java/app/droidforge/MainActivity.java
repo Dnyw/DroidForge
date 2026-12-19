@@ -903,6 +903,8 @@ public class MainActivity extends Activity {
                 connection.setConnectTimeout(12000);
                 connection.setReadTimeout(12000);
                 connection.setRequestProperty("Accept", "application/vnd.github+json");
+                String auth=getGitHubToken();
+                if(auth!=null) connection.setRequestProperty("Authorization","Bearer "+auth);
                 connection.setRequestProperty("X-GitHub-Api-Version", "2022-11-28");
                 int code = connection.getResponseCode();
                 InputStream stream = code >= 200 && code < 300 ? connection.getInputStream() : connection.getErrorStream();
@@ -1150,8 +1152,7 @@ public class MainActivity extends Activity {
                 if(!branch.matches("[A-Za-z0-9._/-]+") || branch.startsWith("/") || branch.endsWith("/") || branch.contains("..")) {
                     Toast.makeText(this,"Invalid branch name",Toast.LENGTH_SHORT).show();return;
                 }
-                new GitHubWriteTask("POST","https://api.github.com/repos/"+githubRepository+"/git/refs",
-                    "{\"ref\":\"refs/heads/"+branch.replace("\\","")+"\" ,\"base_ref\":\"main\"}","Branch").execute();
+                new GitHubWriteTask("BRANCH","https://api.github.com/repos/"+githubRepository+"/git/refs",branch,"Branch").execute();
             }).show();
     }
 
@@ -1190,6 +1191,13 @@ public class MainActivity extends Activity {
             }).show();
     }
 
+    private String encodeGitHubPath(String path) {
+        String[] parts=path.split("/");
+        StringBuilder encoded=new StringBuilder();
+        for(String part:parts){if(encoded.length()>0)encoded.append("/");encoded.append(Uri.encode(part));}
+        return encoded.toString();
+    }
+
     private class GitHubWriteTask extends AsyncTask<Void,Void,String> {
         final String method,url,payload,kind; String error;
         GitHubWriteTask(String m,String u,String p,String k){method=m;url=u;payload=p;kind=k;}
@@ -1199,6 +1207,18 @@ public class MainActivity extends Activity {
                 String token=getGitHubToken(); if(token==null) throw new IOException("Connect GitHub first");
                 String body=payload;
                 String requestMethod=method;
+                if("BRANCH".equals(method)) {
+                    HttpURLConnection base=(HttpURLConnection)new URL("https://api.github.com/repos/"+githubRepository+"/git/ref/heads/main").openConnection();
+                    base.setRequestProperty("Authorization","Bearer "+token);
+                    base.setRequestProperty("Accept","application/vnd.github+json");
+                    int baseCode=base.getResponseCode();
+                    if(baseCode<200||baseCode>=300) throw new IOException("Cannot read base branch (HTTP "+baseCode+").");
+                    JSONObject baseJson=new JSONObject(readConnection(base)); base.disconnect();
+                    String baseSha=baseJson.optJSONObject("object").optString("sha","");
+                    if(baseSha.isEmpty()) throw new IOException("Base branch commit was not found.");
+                    JSONObject branchJson=new JSONObject();branchJson.put("ref","refs/heads/"+payload);branchJson.put("sha",baseSha);
+                    body=branchJson.toString();requestMethod="POST";
+                }
                 if("FILE".equals(method)) {
                     String[] parts=payload.split("\\n",3);
                     String path=parts[0], message=parts[1], content=parts.length>2?parts[2]:"";
