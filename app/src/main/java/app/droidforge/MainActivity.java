@@ -964,6 +964,7 @@ public class MainActivity extends Activity {
         githubTools.addView(action("⑂  Create branch", () -> createGitHubBranch()));
         githubTools.addView(action("↥  Commit / upload file", () -> commitGitHubFile()));
         githubTools.addView(action("⇄  Create pull request", () -> createGitHubPullRequest()));
+        githubTools.addView(action("⇄  Compare branches / commits", () -> showGitHubCompareDialog()));
         repoPanel.addView(githubTools);
         card(repoPanel);
 
@@ -1082,6 +1083,22 @@ public class MainActivity extends Activity {
                         if (githubRepoSummary != null) githubRepoSummary.setText(summary);
                     } catch (Exception ignored) { }
                 }
+                return;
+            }
+            if ("COMMIT_DETAIL".equals(section)) {
+                if (githubResults == null) return;
+                githubResults.removeAllViews();
+                if (result == null) { githubResults.addView(text("Could not load commit details: " + (error == null ? "Unknown error" : error), 14, 0xFFB3261E, false)); return; }
+                try { renderGitHubCommitDetail(new JSONObject(result)); }
+                catch (Exception e) { githubResults.addView(text("Invalid commit response: " + e.getMessage(), 13, 0xFFB3261E, false)); }
+                return;
+            }
+            if ("COMPARE".equals(section)) {
+                if (githubResults == null) return;
+                githubResults.removeAllViews();
+                if (result == null) { githubResults.addView(text("Could not compare refs: " + (error == null ? "Unknown error" : error), 14, 0xFFB3261E, false)); return; }
+                try { renderGitHubCompare(new JSONObject(result)); }
+                catch (Exception e) { githubResults.addView(text("Invalid compare response: " + e.getMessage(), 13, 0xFFB3261E, false)); }
                 return;
             }
             if (githubResults == null) return;
@@ -1529,7 +1546,105 @@ public class MainActivity extends Activity {
     }
 
     private void openGitHubCommit(String sha) {
-        openGitHubWeb("https://github.com/" + githubRepository + "/commit/" + sha);
+        base("Commit Details", "Inspect commit metadata, file changes and patch excerpts.");
+        githubResults = column();
+        content.addView(githubResults);
+        githubResults.addView(text("Loading commit " + sha.substring(0, Math.min(7, sha.length())) + "…", 14, muted, false));
+        new GitHubRequestTask("COMMIT_DETAIL").execute("https://api.github.com/repos/" + githubRepository + "/commits/" + Uri.encode(sha));
+    }
+
+    private void showGitHubCompareDialog() {
+        LinearLayout panel = column(); panel.setPadding(dp(16), dp(8), dp(16), 0);
+        EditText baseRef = new EditText(this); baseRef.setSingleLine(true); baseRef.setText("main"); baseRef.setHint("Base branch / SHA");
+        EditText headRef = new EditText(this); headRef.setSingleLine(true); headRef.setHint("Compare branch / SHA");
+        panel.addView(text("Base reference", 12, muted, true)); panel.addView(baseRef);
+        panel.addView(text("Compare reference", 12, muted, true)); panel.addView(headRef);
+        new AlertDialog.Builder(this).setTitle("Compare Git references").setView(panel)
+            .setNegativeButton("Cancel", null).setPositiveButton("Compare", (d, w) -> {
+                String baseValue = baseRef.getText().toString().trim();
+                String headValue = headRef.getText().toString().trim();
+                if (baseValue.isEmpty() || headValue.isEmpty()) {
+                    Toast.makeText(this, "Enter both references", Toast.LENGTH_SHORT).show(); return;
+                }
+                if (baseValue.length() > 120 || headValue.length() > 120 || baseValue.contains(" ") || headValue.contains(" ")) {
+                    Toast.makeText(this, "References must be valid branch names or commit SHAs", Toast.LENGTH_SHORT).show(); return;
+                }
+                showGitHubCompare(baseValue, headValue);
+            }).show();
+    }
+
+    private void showGitHubCompare(String baseRef, String headRef) {
+        base("Compare Changes", baseRef + "  →  " + headRef);
+        githubResults = column(); content.addView(githubResults);
+        githubResults.addView(text("Loading comparison…", 14, muted, false));
+        new GitHubRequestTask("COMPARE").execute("https://api.github.com/repos/" + githubRepository + "/compare/" + Uri.encode(baseRef) + "..." + Uri.encode(headRef));
+    }
+
+    private void renderGitHubCommitDetail(JSONObject data) throws Exception {
+        JSONObject commit = data.optJSONObject("commit");
+        JSONObject author = commit == null ? null : commit.optJSONObject("author");
+        String sha = data.optString("sha", "");
+        githubResults.addView(text("Commit " + sha, 12, muted, false));
+        githubResults.addView(text(commit == null ? "Commit" : commit.optString("message", "Commit"), 17, ink, true));
+        githubResults.addView(text((author == null ? "Unknown author" : author.optString("name", "Unknown author"))
+            + "  ·  " + (author == null ? "" : author.optString("date", "")), 12, muted, false));
+        JSONObject stats = data.optJSONObject("stats");
+        if (stats != null) githubResults.addView(text("Files " + data.optJSONArray("files").length()
+            + "  ·  +" + stats.optInt("additions") + "  ·  -" + stats.optInt("deletions"), 13, blue, true));
+        JSONArray files = data.optJSONArray("files");
+        if (files == null || files.length() == 0) {
+            githubResults.addView(text("No file details returned by GitHub.", 13, muted, false));
+            return;
+        }
+        for (int i = 0; i < files.length(); i++) {
+            JSONObject file = files.getJSONObject(i);
+            LinearLayout item = column();
+            item.addView(text(file.optString("status", "modified").toUpperCase() + "  ·  " + file.optString("filename"), 13, ink, true));
+            item.addView(text("+" + file.optInt("additions") + "  -" + file.optInt("deletions")
+                + (file.optBoolean("changes") ? "  ·  " + file.optInt("changes") + " changes" : ""), 11, muted, false));
+            String patch = file.optString("patch", "");
+            if (!patch.isEmpty()) item.addView(text(DiffTextPolicy.limitLines(patch, 80), 11, muted, false));
+            else if ("removed".equals(file.optString("status"))) item.addView(text("File removed", 11, muted, false));
+            githubResults.addView(item);
+            View divider = new View(this); divider.setBackgroundColor(line);
+            LinearLayout.LayoutParams dpv = new LinearLayout.LayoutParams(-1, dp(1)); dpv.topMargin = dp(8); dpv.bottomMargin = dp(8);
+            githubResults.addView(divider, dpv);
+        }
+        githubResults.addView(action("Open full commit on GitHub ↗", () -> openGitHubWeb(data.optString("html_url"))));
+    }
+
+    private void renderGitHubCompare(JSONObject data) throws Exception {
+        JSONObject base = data.optJSONObject("base_commit"), head = data.optJSONObject("head_commit");
+        githubResults.addView(text(data.optString("status", "Comparison") + "  ·  " + data.optInt("ahead_by")
+            + " ahead  ·  " + data.optInt("behind_by") + " behind", 14, blue, true));
+        githubResults.addView(text("Commits: " + data.optInt("total_commits") + "  ·  Files: "
+            + (data.optJSONArray("files") == null ? 0 : data.optJSONArray("files").length()), 12, muted, false));
+        if (base != null) githubResults.addView(text("Base: " + base.optString("sha", "").substring(0, Math.min(7, base.optString("sha", "").length())), 12, muted, false));
+        if (head != null) githubResults.addView(text("Head: " + head.optString("sha", "").substring(0, Math.min(7, head.optString("sha", "").length())), 12, muted, false));
+        JSONArray commits = data.optJSONArray("commits");
+        if (commits != null) {
+            githubResults.addView(text("COMMITS", 12, ink, true));
+            for (int i = 0; i < commits.length(); i++) {
+                JSONObject item = commits.getJSONObject(i), detail = item.optJSONObject("commit");
+                String message = detail == null ? "Commit" : detail.optString("message", "Commit").split("\\n")[0];
+                String sha = item.optString("sha", "");
+                githubResults.addView(action(sha.substring(0, Math.min(7, sha.length())) + "  ·  " + message, () -> openGitHubCommit(sha)));
+            }
+        }
+        JSONArray files = data.optJSONArray("files");
+        if (files != null) {
+            githubResults.addView(text("CHANGED FILES", 12, ink, true));
+            for (int i = 0; i < files.length(); i++) {
+                JSONObject file = files.getJSONObject(i);
+                LinearLayout item = column();
+                item.addView(text(file.optString("status", "modified").toUpperCase() + "  ·  " + file.optString("filename"), 13, ink, true));
+                item.addView(text("+" + file.optInt("additions") + "  -" + file.optInt("deletions"), 11, muted, false));
+                String patch = file.optString("patch", "");
+                if (!patch.isEmpty()) item.addView(text(DiffTextPolicy.limitLines(patch, 60), 11, muted, false));
+                githubResults.addView(item);
+            }
+        }
+        githubResults.addView(action("Open comparison on GitHub ↗", () -> openGitHubWeb(data.optString("html_url"))));
     }
 
     private void openGitHubWeb(String url) {

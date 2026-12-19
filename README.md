@@ -180,3 +180,12 @@ The release is **3.0.0 (versionCode 12)**. The package remains `app.droidforge`;
 - Move the current line up or down.
 - Remove trailing spaces and tabs without changing line endings.
 - Pure text operations are covered by JVM unit tests. These remain editor conveniences, not a language server or compiler.
+
+
+## DroidForge 3.2 — Git Integration (Batches 34–35)
+
+- Inspect commit metadata, author/date, aggregate additions/deletions, changed files and bounded patch excerpts.
+- Compare two branch names or commit references through GitHub's compare API.
+- View ahead/behind counts, commits, changed files and patch excerpts in a mobile-friendly layout.
+- Diff previews are bounded by line count and line length to reduce memory and UI pressure on Android devices.
+- Full review, merge, and advanced staging operations remain available through GitHub web where not implemented natively.
