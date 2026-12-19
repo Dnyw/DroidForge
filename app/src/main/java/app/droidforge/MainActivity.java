@@ -2096,12 +2096,12 @@ public class MainActivity extends Activity {
         String[] names={"README.md",".gitignore","index.html","requirements.txt","package.json","src/main.py"};
         String[] labels={"Project README","Git ignore rules","HTML starter page","Python requirements","Node package manifest","Python package entry"};
         String[] bodies={
-            "# Project\\n\\nDescribe your project, setup steps and usage here.\\n",
-            "*.apk\\n*.aab\\n.gradle/\\nbuild/\\n.DS_Store\\n",
-            "<!doctype html>\\n<html lang=\\"en\\"><head><meta charset=\\"utf-8\\"><meta name=\\"viewport\\" content=\\"width=device-width,initial-scale=1\\"><title>App</title></head><body><main><h1>Hello, DroidForge</h1></main></body></html>\\n",
-            "# Add Python dependencies, one per line.\\n",
-            "{\\n  \\"name\\": \\"droidforge-project\\",\\n  \\"version\\": \\"1.0.0\\",\\n  \\"private\\": true,\\n  \\"scripts\\": { \\"start\\": \\"node index.js\\" }\\n}\\n",
-            "def main():\\n    print(\\"Hello from DroidForge\\")\\n\\nif __name__ == \\"__main__\\":\\n    main()\\n"
+            "# Project\n\nDescribe your project, setup steps and usage here.\n",
+            "*.apk\n*.aab\n.gradle/\nbuild/\n.DS_Store\n",
+            "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>App</title></head><body><main><h1>Hello, DroidForge</h1></main></body></html>\n",
+            "# Add Python dependencies, one per line.\n",
+            "{\n  \"name\": \"droidforge-project\",\n  \"version\": \"1.0.0\",\n  \"private\": true,\n  \"scripts\": { \"start\": \"node index.js\" }\n}\n",
+            "def main():\n    print(\"Hello from DroidForge\")\n\nif __name__ == \"__main__\":\n    main()\n"
         };
         for(int i=0;i<names.length;i++){final int n=i;content.addView(action("＋ "+labels[i]+" · "+names[i],()->createTemplateFile(names[n],bodies[n])));}
         content.addView(text("Files are created in the workspace root. Existing files are not overwritten.",12,muted,false));
