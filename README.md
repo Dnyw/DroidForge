@@ -82,3 +82,21 @@ The Android app can dispatch two fixed tasks to a temporary GitHub Actions Ubunt
 - **Android debug build:** builds the project and uploads the APK as a short-lived artifact.
 
 The app's connected fine-grained GitHub token needs **Actions: read and write** permission for the repository to dispatch workflows. The workflow itself has read-only repository contents permission. This is a task runner, not a persistent interactive Linux desktop or arbitrary shell.
+
+
+## Cloud Development Workspace 0.7.0
+
+The in-app Cloud Workspace now offers six controlled jobs:
+- Environment inspection
+- Android debug APK build
+- Unit test task
+- Android lint analysis
+- Dependency tree report
+- Project structure audit
+
+Reports are uploaded as short-lived GitHub Actions artifacts. Unit tests and lint run against the project's current Gradle configuration; they do not imply that test cases already exist. The cloud runner remains temporary and is not an interactive persistent Linux desktop.
+
+## Editor additions
+
+- Insert starter snippets for Java, Python, HTML, JSON and Markdown.
+- Jump directly to an existing editor line.

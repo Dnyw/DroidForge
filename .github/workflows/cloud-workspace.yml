@@ -4,12 +4,16 @@ on:
   workflow_dispatch:
     inputs:
       task:
-        description: "Choose a controlled cloud task"
+        description: "Choose a controlled cloud development task"
         required: true
         type: choice
         options:
           - environment
           - android-build
+          - unit-tests
+          - android-lint
+          - dependency-report
+          - project-audit
 
 permissions:
   contents: read
@@ -17,7 +21,7 @@ permissions:
 jobs:
   workspace:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     steps:
       - name: Checkout project
         uses: actions/checkout@v4
@@ -43,24 +47,24 @@ jobs:
             echo "Git:"
             git --version
             echo "Gradle wrapper:"
-            if [ -f ./gradlew ]; then ./gradlew --version; else echo "No Gradle wrapper; build task uses Gradle 8.7."; fi
+            if [ -f ./gradlew ]; then ./gradlew --version; else echo "No Gradle wrapper; this workflow installs Gradle 8.7."; fi
           } | tee cloud-workspace/environment-report.txt
 
       - name: Set up JDK 17
-        if: inputs.task == 'android-build'
+        if: inputs.task != 'environment'
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Gradle
-        if: inputs.task == 'android-build'
+      - name: Set up Gradle 8.7
+        if: inputs.task != 'environment'
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
 
       - name: Configure Android SDK
-        if: inputs.task == 'android-build'
+        if: contains(fromJSON('["android-build","unit-tests","android-lint"]'), inputs.task)
         shell: bash
         run: |
           SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
@@ -77,13 +81,46 @@ jobs:
         if: inputs.task == 'android-build'
         run: gradle --no-daemon assembleDebug
 
-      - name: Upload cloud workspace report
-        if: inputs.task == 'environment'
-        uses: actions/upload-artifact@v4
-        with:
-          name: droidforge-cloud-environment
-          path: cloud-workspace/environment-report.txt
-          retention-days: 7
+      - name: Run unit tests
+        if: inputs.task == 'unit-tests'
+        run: gradle --no-daemon testDebugUnitTest
+
+      - name: Run Android lint
+        if: inputs.task == 'android-lint'
+        run: gradle --no-daemon lintDebug
+
+      - name: Generate dependency report
+        if: inputs.task == 'dependency-report'
+        shell: bash
+        run: |
+          mkdir -p cloud-workspace
+          gradle --no-daemon app:dependencies --configuration debugRuntimeClasspath > cloud-workspace/dependency-report.txt
+          echo "Dependency report generated." >> cloud-workspace/dependency-report.txt
+
+      - name: Audit project structure
+        if: inputs.task == 'project-audit'
+        shell: bash
+        run: |
+          mkdir -p cloud-workspace
+          {
+            echo "DroidForge project audit"
+            echo "Generated: $(date -u)"
+            echo
+            echo "Top-level files:"
+            find . -maxdepth 2 -type f -not -path './.git/*' | sort
+            echo
+            echo "Android source files:"
+            find app/src -type f | sort
+            echo
+            echo "Java source count:"
+            find app/src -type f -name '*.java' | wc -l
+            echo
+            echo "Manifest:"
+            test -f app/src/main/AndroidManifest.xml && sed -n '1,220p' app/src/main/AndroidManifest.xml
+            echo
+            echo "Gradle project tasks:"
+            gradle --no-daemon tasks --all
+          } > cloud-workspace/project-audit.txt 2>&1
 
       - name: Upload Android APK
         if: inputs.task == 'android-build'
@@ -92,4 +129,13 @@ jobs:
           name: droidforge-cloud-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload cloud task reports
+        if: always() && inputs.task != 'android-build'
+        uses: actions/upload-artifact@v4
+        with:
+          name: droidforge-cloud-${{ inputs.task }}
+          path: cloud-workspace/
+          if-no-files-found: warn
           retention-days: 7

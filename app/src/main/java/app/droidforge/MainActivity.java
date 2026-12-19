@@ -144,6 +144,7 @@ public class MainActivity extends Activity {
             if (workspaceUri == null) pickFolder(); else showExplorer();
         }));
         tools.addView(action("◉  GitHub", () -> showGitHub()));
+        tools.addView(action("☁  Cloud Workspace", () -> showCloudWorkspace()));
         card(tools);
 
         LinearLayout info = column();
@@ -560,6 +561,10 @@ public class MainActivity extends Activity {
         secondRow.addView(action("Problems", () -> showProblems()), new LinearLayout.LayoutParams(0, -2, 1));
         secondRow.addView(action("Save", () -> saveFile()), new LinearLayout.LayoutParams(0, -2, 1));
         tools.addView(secondRow);
+        LinearLayout thirdRow = row();
+        thirdRow.addView(action("Snippets", () -> showCodeSnippets()), new LinearLayout.LayoutParams(0, -2, 1));
+        thirdRow.addView(action("Go to line", () -> showGoToLine()), new LinearLayout.LayoutParams(0, -2, 1));
+        tools.addView(thirdRow);
         card(tools);
 
         editor = new EditText(this);
@@ -735,6 +740,51 @@ public class MainActivity extends Activity {
             editorFileState.setTextColor(editorDirty ? 0xFFB26A00 : muted);
         }
         renderEditorTabs();
+    }
+
+    private void showCodeSnippets() {
+        if (editor == null) return;
+        String[] labels = {"Java class", "Java main method", "Python starter", "HTML page", "JSON object", "Markdown notes"};
+        String[] snippets = {
+            "public class " + currentName.replaceAll("[^A-Za-z0-9_]", "").replaceAll("^[0-9]+", "") + " {\\n    \\n}\\n",
+            "public static void main(String[] args) {\\n    \\n}\\n",
+            "def main():\\n    print(\\"Hello, world!\\")\\n\\nif __name__ == \\"__main__\\":\\n    main()\\n",
+            "<!doctype html>\\n<html lang=\\"en\\">\\n<head>\\n  <meta charset=\\"utf-8\\">\\n  <meta name=\\"viewport\\" content=\\"width=device-width, initial-scale=1\\">\\n  <title>Page title</title>\\n</head>\\n<body>\\n  <h1>Hello</h1>\\n</body>\\n</html>\\n",
+            "{\\n  \\"name\\": \\"value\\",\\n  \\"enabled\\": true\\n}\\n",
+            "# Project notes\\n\\n## Overview\\n\\n## Tasks\\n- [ ] First task\\n"
+        };
+        new AlertDialog.Builder(this).setTitle("Insert code snippet")
+            .setItems(labels, (dialog, which) -> {
+                int position = Math.max(0, editor.getSelectionStart());
+                editor.getText().insert(position, snippets[which]);
+                editor.setSelection(Math.min(position + snippets[which].length(), editor.length()));
+            }).setNegativeButton("Cancel", null).show();
+    }
+
+    private void showGoToLine() {
+        if (editor == null) return;
+        EditText input = new EditText(this);
+        input.setInputType(InputType.TYPE_CLASS_NUMBER);
+        input.setSingleLine(true);
+        input.setHint("Line number");
+        new AlertDialog.Builder(this).setTitle("Go to line")
+            .setView(input).setNegativeButton("Cancel", null)
+            .setPositiveButton("Go", (dialog, which) -> {
+                try {
+                    int target = Integer.parseInt(input.getText().toString().trim());
+                    String value = editor.getText().toString();
+                    int line = 1, position = 0;
+                    while (line < target && position < value.length()) {
+                        if (value.charAt(position++) == '\\n') line++;
+                    }
+                    if (target < 1 || line != target) throw new IllegalArgumentException();
+                    editor.requestFocus();
+                    editor.setSelection(Math.min(position, editor.length()));
+                    Toast.makeText(this, "Moved to line " + target, Toast.LENGTH_SHORT).show();
+                } catch (Exception e) {
+                    Toast.makeText(this, "Enter an existing line number", Toast.LENGTH_SHORT).show();
+                }
+            }).show();
     }
 
     private void showFindReplace() {
@@ -1189,6 +1239,10 @@ public class MainActivity extends Activity {
         tasks.addView(text("AVAILABLE TASKS", 12, muted, true));
         tasks.addView(action("▣  Inspect Ubuntu environment", () -> confirmCloudTask("environment")));
         tasks.addView(action("▶  Build Android debug APK", () -> confirmCloudTask("android-build")));
+        tasks.addView(action("✓  Run unit tests", () -> confirmCloudTask("unit-tests")));
+        tasks.addView(action("⌕  Run Android lint", () -> confirmCloudTask("android-lint")));
+        tasks.addView(action("▤  Generate dependency report", () -> confirmCloudTask("dependency-report")));
+        tasks.addView(action("◈  Audit project structure", () -> confirmCloudTask("project-audit")));
         card(tasks);
         LinearLayout access = column();
         access.addView(text("REQUIREMENTS", 12, muted, true));
@@ -1199,7 +1253,7 @@ public class MainActivity extends Activity {
     }
 
     private void confirmCloudTask(String task) {
-        String label = "environment".equals(task) ? "Inspect Ubuntu environment" : "Build Android debug APK";
+        String label;\n        switch (task) {\n            case "environment": label = "Inspect Ubuntu environment"; break;\n            case "android-build": label = "Build Android debug APK"; break;\n            case "unit-tests": label = "Run unit tests"; break;\n            case "android-lint": label = "Run Android lint"; break;\n            case "dependency-report": label = "Generate dependency report"; break;\n            case "project-audit": label = "Audit project structure"; break;\n            default: Toast.makeText(this, "Unknown cloud task", Toast.LENGTH_SHORT).show(); return;\n        }
         new AlertDialog.Builder(this).setTitle("Start cloud task?")
             .setMessage(label + "\n\nThis starts a temporary GitHub Actions runner for " + githubRepository + ".")
             .setNegativeButton("Cancel", null)
