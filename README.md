@@ -171,3 +171,12 @@ This milestone adds ten feature areas while preserving the existing Android pack
 - **Batch 30 — Integration Center:** review workspace, GitHub credential, model reference, cloud workflow and app identity status.
 
 The release is **3.0.0 (versionCode 12)**. The package remains `app.droidforge`; the existing Gradle signing configuration is unchanged. Project scanning and backup/restore operate through Android's Storage Access Framework. Cloud builds still run on temporary GitHub Actions runners.
+
+
+## DroidForge 3.1 — Code Editor Pro (Batches 32–33)
+
+- Match nested brackets while ignoring quoted strings and common line/block comments.
+- Toggle // comments for selected lines while preserving indentation.
+- Move the current line up or down.
+- Remove trailing spaces and tabs without changing line endings.
+- Pure text operations are covered by JVM unit tests. These remain editor conveniences, not a language server or compiler.

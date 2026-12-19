@@ -637,6 +637,15 @@ public class MainActivity extends Activity {
         fourthRow.addView(action("Duplicate line", () -> duplicateCurrentLine()), new LinearLayout.LayoutParams(0, -2, 1));
         fourthRow.addView(action("Select all", () -> { if (editor != null) editor.selectAll(); }), new LinearLayout.LayoutParams(0, -2, 1));
         tools.addView(fourthRow);
+        LinearLayout fifthRow = row();
+        fifthRow.addView(action("Match bracket", () -> matchEditorBracket()), new LinearLayout.LayoutParams(0, -2, 1));
+        fifthRow.addView(action("Comment", () -> toggleEditorComment()), new LinearLayout.LayoutParams(0, -2, 1));
+        fifthRow.addView(action("Trim spaces", () -> trimEditorWhitespace()), new LinearLayout.LayoutParams(0, -2, 1));
+        tools.addView(fifthRow);
+        LinearLayout sixthRow = row();
+        sixthRow.addView(action("Move line ↑", () -> moveEditorLine(-1)), new LinearLayout.LayoutParams(0, -2, 1));
+        sixthRow.addView(action("Move line ↓", () -> moveEditorLine(1)), new LinearLayout.LayoutParams(0, -2, 1));
+        tools.addView(sixthRow);
         card(tools);
 
         editor = new EditText(this);
@@ -1864,6 +1873,11 @@ public class MainActivity extends Activity {
         for(int i=0;i<names.length;i++){final int n=i;LinearLayout item=column();item.addView(text(names[i][0],15,ink,true));item.addView(text(names[i][1],12,muted,false));item.addView(action("Open  →",jobs[i]));card(item);}
         content.addView(action("⌂  Home",()->showHome()));
         content.addView(text("DROIDFORGE 3.0 · BATCHES 21–30",12,blue,true));
+        LinearLayout editorPro = column();
+        editorPro.addView(text("32–33 · CODE EDITOR PRO",15,ink,true));
+        editorPro.addView(text("Bracket matching, line comments, trailing-whitespace cleanup and line movement.",12,muted,false));
+        editorPro.addView(action("Open Code Editor Pro",()->{if(workspaceUri==null)pickFolder();else showExplorer();}));
+        card(editorPro);
         String[][] next = {
             {"21 · AI Project Agent","Analyze project files, language mix, TODO markers and source inventory."},
             {"22 · Local AI Model Library","Import and keep a SAF reference to a GGUF model; inference runtime is not bundled yet."},
@@ -1902,6 +1916,49 @@ public class MainActivity extends Activity {
     private void duplicateCurrentLine() {
         if(editor==null)return;Editable e=editor.getText();int c=editor.getSelectionStart();int start=e.toString().lastIndexOf("\n",Math.max(0,c-1))+1;int end=e.toString().indexOf("\n",c);if(end<0)end=e.length();
         String line=e.subSequence(start,end).toString();e.insert(end,"\n"+line);editor.setSelection(Math.min(editor.length(),end+1+line.length()));
+    }
+
+    private void matchEditorBracket() {
+        if (editor == null) return;
+        int match = EditorTextPolicy.findMatchingBracket(editor.getText().toString(), editor.getSelectionStart());
+        if (match < 0) { Toast.makeText(this, "No matching bracket found at the cursor", Toast.LENGTH_SHORT).show(); return; }
+        editor.requestFocus();
+        editor.setSelection(match, match + 1);
+        Toast.makeText(this, "Matching bracket selected", Toast.LENGTH_SHORT).show();
+    }
+
+    private void toggleEditorComment() {
+        if (editor == null) return;
+        int start = editor.getSelectionStart(), end = editor.getSelectionEnd();
+        String source = editor.getText().toString();
+        String updated = EditorTextPolicy.toggleLineComment(source, start, end, "//");
+        if (updated.equals(source)) return;
+        editor.setText(updated);
+        editor.setSelection(Math.min(start, editor.length()), Math.min(end, editor.length()));
+    }
+
+    private void trimEditorWhitespace() {
+        if (editor == null) return;
+        int start = editor.getSelectionStart(), end = editor.getSelectionEnd();
+        String source = editor.getText().toString();
+        String updated = EditorTextPolicy.trimTrailingWhitespace(source);
+        if (updated.equals(source)) { Toast.makeText(this, "No trailing spaces found", Toast.LENGTH_SHORT).show(); return; }
+        editor.setText(updated);
+        editor.setSelection(Math.min(start, editor.length()), Math.min(end, editor.length()));
+        Toast.makeText(this, "Trailing spaces removed", Toast.LENGTH_SHORT).show();
+    }
+
+    private void moveEditorLine(int direction) {
+        if (editor == null) return;
+        int caret = editor.getSelectionStart();
+        String source = editor.getText().toString();
+        int line = EditorTextPolicy.lineNumberAt(source, caret);
+        String updated = EditorTextPolicy.moveLine(source, caret, direction);
+        if (updated.equals(source)) { Toast.makeText(this, direction < 0 ? "Already on the first line" : "Already on the last line", Toast.LENGTH_SHORT).show(); return; }
+        editor.setText(updated);
+        int newStart = EditorTextPolicy.lineStartForNumber(updated, direction < 0 ? line - 1 : line + 1);
+        int oldStart = EditorTextPolicy.lineStartForNumber(source, line);
+        editor.setSelection(Math.min(newStart + Math.max(0, caret - oldStart), editor.length()));
     }
 
     private void showLocalTerminal() {
