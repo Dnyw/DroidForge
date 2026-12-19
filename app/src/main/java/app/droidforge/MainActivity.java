@@ -10,6 +10,10 @@ import android.graphics.Typeface;
 import android.graphics.Color;
 import android.text.Editable;
 import android.text.TextWatcher;
+import android.text.Spannable;
+import android.text.style.ForegroundColorSpan;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import android.text.InputType;
 import android.app.AlertDialog;
 import android.view.Gravity;
@@ -29,6 +33,9 @@ public class MainActivity extends Activity {
     private EditText fileSearch;
     private EditText editor;
     private TextView pathLabel, editorStatus, editorFileState, wrapControl;
+    private LinearLayout tabStrip;
+    private final ArrayList<EditorDocument> openDocuments = new ArrayList<>();
+    private int activeDocument = -1;
     private String currentName = "Untitled.txt";
     private String savedText = "";
     private boolean editorDirty = false;
@@ -167,6 +174,7 @@ public class MainActivity extends Activity {
         base("File Explorer", "Manage your project files on this device.");
         LinearLayout toolbar = row();
         toolbar.addView(text("PROJECT", 12, muted, true), new LinearLayout.LayoutParams(0, -2, 1));
+        toolbar.addView(action("Search project", () -> promptProjectSearch()));
         toolbar.addView(action("↻ Refresh", () -> renderFolderItems()));
         card(toolbar);
 
@@ -294,6 +302,11 @@ public class MainActivity extends Activity {
         }
     }
 
+    private static class EditorDocument {
+        Uri uri; String name, text, savedText;
+        EditorDocument(Uri u, String n, String t) { uri=u; name=n; text=t; savedText=t; }
+    }
+
     private static class FileEntry {
         final String id, name, mime;
         final long size, modified;
@@ -321,6 +334,40 @@ public class MainActivity extends Activity {
         return "📄";
     }
 
+    private void promptProjectSearch() {
+        EditText q=new EditText(this); q.setSingleLine(true); q.setHint("Search file names across project");
+        new AlertDialog.Builder(this).setTitle("Search project").setView(q).setNegativeButton("Cancel",null)
+            .setPositiveButton("Search",(d,w)->runProjectSearch(q.getText().toString().trim())).show();
+    }
+
+    private void runProjectSearch(String query) {
+        if(query.isEmpty()) return;
+        ArrayList<Uri> found=new ArrayList<>(); ArrayList<String> labels=new ArrayList<>();
+        scanProject(workspaceUri,query,found,labels,0);
+        if(found.isEmpty()) { new AlertDialog.Builder(this).setTitle("Search results").setMessage("No matching file names found.").setPositiveButton("OK",null).show(); return; }
+        new AlertDialog.Builder(this).setTitle(found.size()+" result(s)").setItems(labels.toArray(new String[0]),(d,which)->openFile(found.get(which),labels.get(which).split("  ·  ")[0]))
+            .setNegativeButton("Close",null).show();
+    }
+
+    private void scanProject(Uri folder,String query,ArrayList<Uri> found,ArrayList<String> labels,int depth) {
+        if(folder==null || depth>8 || found.size()>=100) return;
+        Cursor c=null;
+        try {
+            String id=folder.equals(workspaceUri)?DocumentsContract.getTreeDocumentId(workspaceUri):DocumentsContract.getDocumentId(folder);
+            Uri children=DocumentsContract.buildChildDocumentsUriUsingTree(workspaceUri,id);
+            c=getContentResolver().query(children,new String[]{DocumentsContract.Document.COLUMN_DOCUMENT_ID,DocumentsContract.Document.COLUMN_DISPLAY_NAME,DocumentsContract.Document.COLUMN_MIME_TYPE},null,null,null);
+            if(c==null) return;
+            while(c.moveToNext() && found.size()<100) {
+                String childId=c.getString(0), name=c.getString(1), mime=c.getString(2);
+                Uri child=DocumentsContract.buildDocumentUriUsingTree(workspaceUri,childId);
+                if(name.toLowerCase(java.util.Locale.ROOT).contains(query.toLowerCase(java.util.Locale.ROOT)) && !DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)) {
+                    found.add(child); labels.add(name+"  ·  "+fileType(name));
+                }
+                if(DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)) scanProject(child,query,found,labels,depth+1);
+            }
+        } catch(Exception ignored) { } finally { if(c!=null)c.close(); }
+    }
+
     private void createFile() {
         EditText input = new EditText(this);
         input.setSingleLine(true);
@@ -338,9 +385,7 @@ public class MainActivity extends Activity {
                 try {
                     Uri created = DocumentsContract.createDocument(getContentResolver(), currentFolder, mimeForName(name), name);
                     if (created == null) throw new IOException("Storage provider could not create the file");
-                    currentFile = created;
-                    currentName = name;
-                    showEditor("");
+                    openDocument(created, name, "");
                 } catch (Exception e) {
                     Toast.makeText(this, "Create failed: " + e.getMessage(), Toast.LENGTH_LONG).show();
                 }
@@ -432,14 +477,47 @@ public class MainActivity extends Activity {
 
     private void openFile(Uri uri, String name) {
         try {
-            currentFile = uri; currentName = name;
-            InputStream in = getContentResolver().openInputStream(uri);
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            byte[] buf = new byte[4096]; int n;
-            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            for (int i=0; i<openDocuments.size(); i++) if (openDocuments.get(i).uri.equals(uri)) { activateDocument(i); return; }
+            InputStream in=getContentResolver().openInputStream(uri);
+            ByteArrayOutputStream out=new ByteArrayOutputStream();
+            byte[] buf=new byte[4096]; int n;
+            while((n=in.read(buf))>0) out.write(buf,0,n);
             in.close();
-            showEditor(out.toString("UTF-8"));
-        } catch (Exception e) { Toast.makeText(this, "Cannot open file: " + e.getMessage(), Toast.LENGTH_LONG).show(); }
+            openDocument(uri,name,out.toString("UTF-8"));
+        } catch(Exception e) { Toast.makeText(this,"Cannot open file: "+e.getMessage(),Toast.LENGTH_LONG).show(); }
+    }
+
+    private void openDocument(Uri uri,String name,String value) {
+        openDocuments.add(new EditorDocument(uri,name,value));
+        activeDocument=openDocuments.size()-1; currentFile=uri; currentName=name;
+        showEditor(value); renderEditorTabs();
+    }
+
+    private void activateDocument(int index) {
+        if(index<0 || index>=openDocuments.size()) return;
+        if(editor!=null && activeDocument>=0 && activeDocument<openDocuments.size()) {
+            EditorDocument old=openDocuments.get(activeDocument);
+            old.text=editor.getText().toString(); old.savedText=savedText;
+        }
+        activeDocument=index;
+        EditorDocument doc=openDocuments.get(index);
+        currentFile=doc.uri; currentName=doc.name;
+        showEditor(doc.text);
+        savedText=doc.savedText; editorDirty=!doc.text.equals(doc.savedText);
+        updateEditorStatus(); renderEditorTabs();
+    }
+
+    private void renderEditorTabs() {
+        if(tabStrip==null) return;
+        tabStrip.removeAllViews();
+        for(int i=0;i<openDocuments.size();i++) {
+            final int index=i; EditorDocument doc=openDocuments.get(i);
+            TextView tab=text((i==activeDocument?"● ":"")+doc.name+(doc.text.equals(doc.savedText)?"":" •"),12,i==activeDocument?Color.WHITE:ink,true);
+            tab.setPadding(dp(12),dp(10),dp(12),dp(10));
+            tab.setBackgroundColor(i==activeDocument?0xFF315EFB:0xFFE9EEF6);
+            tab.setOnClickListener(v->{if(index!=activeDocument) activateDocument(index);});
+            LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-2,-2); p.rightMargin=dp(6); tabStrip.addView(tab,p);
+        }
     }
 
     private void showEditor(String value) {
@@ -450,6 +528,12 @@ public class MainActivity extends Activity {
         base(currentName, "Code Editor  ·  Plain text");
         editorFileState = text("SAVED  ·  " + currentName, 12, muted, true);
         content.addView(editorFileState);
+        HorizontalScrollView tabScroll = new HorizontalScrollView(this);
+        tabScroll.setHorizontalScrollBarEnabled(false);
+        tabStrip = row(); tabScroll.addView(tabStrip);
+        LinearLayout.LayoutParams tabParams = new LinearLayout.LayoutParams(-1,-2); tabParams.topMargin=dp(8);
+        content.addView(tabScroll,tabParams);
+        renderEditorTabs();
         LinearLayout tools = column();
         LinearLayout firstRow = row();
         firstRow.addView(action("Undo", () -> undoEditor()));
@@ -461,6 +545,8 @@ public class MainActivity extends Activity {
         tools.addView(firstRow);
         LinearLayout secondRow = row();
         secondRow.addView(action("Find", () -> showFindReplace()), new LinearLayout.LayoutParams(0, -2, 1));
+        secondRow.addView(action("Complete", () -> showAutocomplete()), new LinearLayout.LayoutParams(0, -2, 1));
+        secondRow.addView(action("Problems", () -> showProblems()), new LinearLayout.LayoutParams(0, -2, 1));
         secondRow.addView(action("Save", () -> saveFile()), new LinearLayout.LayoutParams(0, -2, 1));
         tools.addView(secondRow);
         card(tools);
@@ -480,6 +566,7 @@ public class MainActivity extends Activity {
         editorStatus.setPadding(dp(4), dp(10), dp(4), dp(8));
         content.addView(editorStatus);
         updateEditorStatus();
+        applySyntaxHighlighting();
         editor.addTextChangedListener(new TextWatcher() {
             public void beforeTextChanged(CharSequence old, int start, int count, int after) {
                 if (!suppressEditorWatch && editor != null) {
@@ -492,13 +579,73 @@ public class MainActivity extends Activity {
                 }
             }
             public void onTextChanged(CharSequence value, int start, int before, int count) {
-                if (!suppressEditorWatch) editorDirty = !value.toString().equals(savedText);
+                if (!suppressEditorWatch) {
+                    editorDirty = !value.toString().equals(savedText);
+                    if (activeDocument >= 0 && activeDocument < openDocuments.size()) openDocuments.get(activeDocument).text = value.toString();
+                }
                 updateEditorStatus();
             }
-            public void afterTextChanged(Editable e) {}
+            public void afterTextChanged(Editable e) { applySyntaxHighlighting(); }
         });
         content.addView(action("←  Back to files", () -> confirmUnsaved(() ->
             showExplorer(currentFolder == null ? workspaceUri : currentFolder))));
+    }
+
+    private void applySyntaxHighlighting() {
+        if(editor==null) return;
+        Editable e=editor.getText();
+        ForegroundColorSpan[] old=e.getSpans(0,e.length(),ForegroundColorSpan.class);
+        for(ForegroundColorSpan span:old) e.removeSpan(span);
+        String source=e.toString();
+        highlightPattern(e,source,"//[^\\n]*|/\\*[\\s\\S]*?\\*/|#[^\\n]*",0xFF7F91A8);
+        highlightPattern(e,source,"\"(?:\\\\.|[^\"\\\\])*\"|'(?:\\\\.|[^'\\\\])*'",0xFFB7D98B);
+        highlightPattern(e,source,"\\b[0-9]+(?:\\.[0-9]+)?\\b",0xFFE7B56A);
+        highlightPattern(e,source,"\\b(public|private|protected|static|final|class|interface|extends|implements|void|int|long|float|double|boolean|new|return|if|else|for|while|switch|case|break|continue|try|catch|throw|throws|import|package|this|super|const|let|var|function|def|async|await|from|as|in|pass|True|False|null|true|false|undefined)\\b",0xFF83B8FF);
+        highlightPattern(e,source,"</?[A-Za-z][A-Za-z0-9:_-]*|[A-Za-z_:][-A-Za-z0-9_:.]*(?=\\s*=)",0xFF83B8FF);
+    }
+
+    private void highlightPattern(Editable target,String source,String regex,int color) {
+        Matcher m=Pattern.compile(regex).matcher(source);
+        while(m.find()) target.setSpan(new ForegroundColorSpan(color),m.start(),m.end(),Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+    }
+
+    private void showAutocomplete() {
+        if(editor==null) return;
+        int end=editor.getSelectionStart(), start=end;
+        String value=editor.getText().toString();
+        while(start>0 && (Character.isLetterOrDigit(value.charAt(start-1)) || value.charAt(start-1)=='_')) start--;
+        final int tokenStart=start, tokenEnd=end;
+        String prefix=value.substring(start,end);
+        String[] common={"public","private","class","static","void","int","String","boolean","return","if","else","for","while","new","import","package","const","let","function","def","print","self","true","false","null"};
+        ArrayList<String> matches=new ArrayList<>();
+        for(String item:common) if(item.toLowerCase(java.util.Locale.ROOT).startsWith(prefix.toLowerCase(java.util.Locale.ROOT)) && !item.equals(prefix)) matches.add(item);
+        if(matches.isEmpty()) { Toast.makeText(this,"No suggestions for this prefix",Toast.LENGTH_SHORT).show(); return; }
+        new AlertDialog.Builder(this).setTitle("Suggestions").setItems(matches.toArray(new String[0]),(d,which)->{
+            editor.getText().replace(tokenStart,tokenEnd,matches.get(which));
+            editor.setSelection(tokenStart+matches.get(which).length());
+        }).setNegativeButton("Close",null).show();
+    }
+
+    private void showProblems() {
+        if(editor==null) return;
+        String source=editor.getText().toString();
+        ArrayList<String> issues=new ArrayList<>();
+        String[] lines=source.split("\\n",-1);
+        for(int i=0;i<lines.length;i++) {
+            if(lines[i].contains("TODO")) issues.add("Line "+(i+1)+": TODO marker");
+            if(lines[i].contains("FIXME")) issues.add("Line "+(i+1)+": FIXME marker");
+        }
+        int balance=0;
+        for(int i=0;i<source.length();i++) { char ch=source.charAt(i); if(ch=='{') balance++; else if(ch=='}') balance--; }
+        if(balance>0) issues.add("Possible issue: "+balance+" unmatched opening brace(s)");
+        if(balance<0) issues.add("Possible issue: extra closing brace(s)");
+        StringBuilder report=new StringBuilder("OUTPUT  ·  "+currentName+"\n");
+        report.append("Lines: ").append(lines.length).append("  ·  Characters: ").append(source.length()).append("\n\n");
+        if(issues.isEmpty()) report.append("No basic issues detected.");
+        else { report.append("PROBLEMS  ·  ").append(issues.size()).append("\n"); for(String issue:issues) report.append("• ").append(issue).append("\n"); }
+        report.append("\nNote: lightweight text checks only; this is not a compiler.");
+        TextView output=text(report.toString(),14,ink,false); output.setPadding(dp(16),dp(12),dp(16),dp(12));
+        new AlertDialog.Builder(this).setTitle("Problems & Output").setView(output).setPositiveButton("Close",null).show();
     }
 
     private void changeEditorFont(int delta) {
@@ -576,6 +723,7 @@ public class MainActivity extends Activity {
             editorFileState.setText((editorDirty ? "UNSAVED CHANGES  ·  " : "SAVED  ·  ") + currentName);
             editorFileState.setTextColor(editorDirty ? 0xFFB26A00 : muted);
         }
+        renderEditorTabs();
     }
 
     private void showFindReplace() {
@@ -625,7 +773,11 @@ public class MainActivity extends Activity {
             if (out == null) throw new IOException("Cannot open output stream");
             out.write(editor.getText().toString().getBytes("UTF-8")); out.flush(); out.close();
             savedText = editor.getText().toString();
+            if (activeDocument >= 0 && activeDocument < openDocuments.size()) {
+                EditorDocument doc=openDocuments.get(activeDocument); doc.text=savedText; doc.savedText=savedText;
+            }
             editorDirty = false;
+            updateEditorStatus();
             Toast.makeText(this, "Saved " + currentName, Toast.LENGTH_SHORT).show();
             return true;
         } catch (Exception e) {
