@@ -43,6 +43,7 @@ public class MainActivity extends Activity {
     private EditText editor;
     private TextView pathLabel, editorStatus, editorFileState, wrapControl;
     private LinearLayout tabStrip;
+    private LinearLayout editorOutlinePanel;
     private final ArrayList<EditorDocument> openDocuments = new ArrayList<>();
     private int activeDocument = -1;
     private String currentName = "Untitled.txt";
