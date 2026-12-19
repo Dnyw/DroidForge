@@ -905,7 +905,7 @@ public class MainActivity extends Activity {
         while(start>0 && (Character.isLetterOrDigit(value.charAt(start-1)) || value.charAt(start-1)=='_')) start--;
         final int tokenStart=start, tokenEnd=end;
         String prefix=value.substring(start,end);
-        ArrayList<String> matches = CodeEditorPolicy.suggestions(currentName, value, prefix, 40);
+        List<String> matches = CodeEditorPolicy.suggestions(currentName, value, prefix, 40);
         if(matches.isEmpty()) { Toast.makeText(this,"No suggestions for this prefix",Toast.LENGTH_SHORT).show(); return; }
         new AlertDialog.Builder(this).setTitle("Suggestions").setItems(matches.toArray(new String[0]),(d,which)->{
             editor.getText().replace(tokenStart,tokenEnd,matches.get(which));
