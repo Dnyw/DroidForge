@@ -213,3 +213,15 @@ Cloud Actions jobs are temporary. Model Library still stores a GGUF document ref
 - **Quality safeguards:** document dirty-state and active-index behavior are covered by JVM unit tests.
 - Git staging and arbitrary shell execution are not simulated; repository operations remain API-based and the local console remains restricted.
 - Application ID and signing configuration are unchanged; version 3.4.0 uses versionCode 16.
+
+
+## DroidForge 3.5.0 · Advanced Code Editor (Batches 51–60)
+
+- Language detection and keyword highlighting for Java, Kotlin, Python, JavaScript/TypeScript, JSON, HTML, CSS, Markdown, XML, shell and plain text.
+- Context completion combines language keywords with identifiers from the current source; this remains local/static and is not an LSP.
+- Added collapsible outline pane and Go to Symbol navigation for common declarations and Markdown headings.
+- Find & Replace supports optional case-sensitive matching and literal replacement.
+- Added editor preferences for font size, word wrap and outline preference.
+- Added a 2 MiB source-file opening safety limit to protect Android memory.
+- Existing SAF save, multi-tab, Save All and undo/redo workflows remain.
+- Application ID/signing unchanged; version 3.5.0 uses versionCode 17.

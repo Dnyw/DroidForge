@@ -624,9 +624,13 @@ public class MainActivity extends Activity {
         try {
             for (int i=0; i<openDocuments.size(); i++) if (openDocuments.get(i).uri.equals(uri)) { activateDocument(i); return; }
             InputStream in=getContentResolver().openInputStream(uri);
+            if (in == null) throw new IOException("Cannot open file");
             ByteArrayOutputStream out=new ByteArrayOutputStream();
             byte[] buf=new byte[4096]; int n;
-            while((n=in.read(buf))>0) out.write(buf,0,n);
+            while((n=in.read(buf))>0) {
+                if (!CodeEditorPolicy.isSizeAllowed(out.size()+n)) { in.close(); throw new IOException("File exceeds the 2 MiB editor safety limit."); }
+                out.write(buf,0,n);
+            }
             in.close();
             openDocument(uri,name,out.toString("UTF-8"));
         } catch(Exception e) { Toast.makeText(this,"Cannot open file: "+e.getMessage(),Toast.LENGTH_LONG).show(); }
@@ -767,7 +771,8 @@ public class MainActivity extends Activity {
         editorDirty = false;
         undoStack.clear();
         redoStack.clear();
-        base(currentName, "Code Editor  ·  Plain text");
+        String language = CodeEditorPolicy.languageForFilename(currentName);
+        base(currentName, "Code Editor  ·  " + language + " ·  " + CodeEditorPolicy.formatBytes(value.length() * 2L));
         editorFileState = text("SAVED  ·  " + currentName, 12, muted, true);
         content.addView(editorFileState);
         HorizontalScrollView tabScroll = new HorizontalScrollView(this);
@@ -793,6 +798,8 @@ public class MainActivity extends Activity {
         LinearLayout secondRow = row();
         secondRow.addView(action("Find", () -> showFindReplace()), new LinearLayout.LayoutParams(0, -2, 1));
         secondRow.addView(action("Complete", () -> showAutocomplete()), new LinearLayout.LayoutParams(0, -2, 1));
+        secondRow.addView(action("Outline", () -> toggleEditorOutline()), new LinearLayout.LayoutParams(0, -2, 1));
+        secondRow.addView(action("Symbols", () -> showEditorSymbols()), new LinearLayout.LayoutParams(0, -2, 1));
         secondRow.addView(action("Problems", () -> showProblems()), new LinearLayout.LayoutParams(0, -2, 1));
         secondRow.addView(action("Save", () -> saveFile()), new LinearLayout.LayoutParams(0, -2, 1));
         tools.addView(secondRow);
@@ -827,7 +834,18 @@ public class MainActivity extends Activity {
         editor.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         editor.setHorizontallyScrolling(!wordWrap);
         editor.setText(value);
-        content.addView(editor, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout editorWorkspace = row();
+        editorWorkspace.setGravity(Gravity.TOP);
+        editorWorkspace.addView(editor, new LinearLayout.LayoutParams(0, -2, 1));
+        LinearLayout outlinePanel = column();
+        outlinePanel.setVisibility(View.GONE);
+        outlinePanel.setBackgroundColor(0xFFF0F4FA);
+        outlinePanel.setPadding(dp(6), dp(8), dp(6), dp(8));
+        outlinePanel.setMinimumWidth(dp(116));
+        outlinePanel.addView(text("OUTLINE", 10, muted, true));
+        editorOutlinePanel = outlinePanel;
+        editorWorkspace.addView(outlinePanel, new LinearLayout.LayoutParams(dp(124), -1));
+        content.addView(editorWorkspace, new LinearLayout.LayoutParams(-1, -2));
         editorStatus = text("Line 1  ·  Column 1  ·  0 characters", 12, muted, false);
         editorStatus.setPadding(dp(4), dp(10), dp(4), dp(8));
         content.addView(editorStatus);
@@ -851,7 +869,10 @@ public class MainActivity extends Activity {
                 }
                 updateEditorStatus();
             }
-            public void afterTextChanged(Editable e) { applySyntaxHighlighting(); }
+            public void afterTextChanged(Editable e) {
+                applySyntaxHighlighting();
+                if (editorOutlinePanel != null && editorOutlinePanel.getVisibility() == View.VISIBLE) renderEditorOutline();
+            }
         });
         content.addView(action("←  Back to files", () -> confirmUnsaved(() ->
             showExplorer(currentFolder == null ? workspaceUri : currentFolder))));
@@ -866,7 +887,8 @@ public class MainActivity extends Activity {
         highlightPattern(e,source,"//[^\\n]*|/\\*[\\s\\S]*?\\*/|#[^\\n]*",0xFF7F91A8);
         highlightPattern(e,source,"\"(?:\\\\.|[^\"\\\\])*\"|'(?:\\\\.|[^'\\\\])*'",0xFFB7D98B);
         highlightPattern(e,source,"\\b[0-9]+(?:\\.[0-9]+)?\\b",0xFFE7B56A);
-        highlightPattern(e,source,"\\b(public|private|protected|static|final|class|interface|extends|implements|void|int|long|float|double|boolean|new|return|if|else|for|while|switch|case|break|continue|try|catch|throw|throws|import|package|this|super|const|let|var|function|def|async|await|from|as|in|pass|True|False|null|true|false|undefined)\\b",0xFF83B8FF);
+        String language = CodeEditorPolicy.languageForFilename(currentName);
+        highlightPattern(e,source,CodeEditorPolicy.keywordPattern(language),0xFF83B8FF);
         highlightPattern(e,source,"</?[A-Za-z][A-Za-z0-9:_-]*|[A-Za-z_:][-A-Za-z0-9_:.]*(?=\\s*=)",0xFF83B8FF);
     }
 
@@ -882,9 +904,7 @@ public class MainActivity extends Activity {
         while(start>0 && (Character.isLetterOrDigit(value.charAt(start-1)) || value.charAt(start-1)=='_')) start--;
         final int tokenStart=start, tokenEnd=end;
         String prefix=value.substring(start,end);
-        String[] common={"public","private","class","static","void","int","String","boolean","return","if","else","for","while","new","import","package","const","let","function","def","print","self","true","false","null"};
-        ArrayList<String> matches=new ArrayList<>();
-        for(String item:common) if(item.toLowerCase(java.util.Locale.ROOT).startsWith(prefix.toLowerCase(java.util.Locale.ROOT)) && !item.equals(prefix)) matches.add(item);
+        ArrayList<String> matches = CodeEditorPolicy.suggestions(currentName, value, prefix, 40);
         if(matches.isEmpty()) { Toast.makeText(this,"No suggestions for this prefix",Toast.LENGTH_SHORT).show(); return; }
         new AlertDialog.Builder(this).setTitle("Suggestions").setItems(matches.toArray(new String[0]),(d,which)->{
             editor.getText().replace(tokenStart,tokenEnd,matches.get(which));
@@ -1013,6 +1033,45 @@ public class MainActivity extends Activity {
             }).setNegativeButton("Cancel", null).show();
     }
 
+    private void toggleEditorOutline() {
+        if (editorOutlinePanel == null) return;
+        boolean show = editorOutlinePanel.getVisibility() != View.VISIBLE;
+        editorOutlinePanel.setVisibility(show ? View.VISIBLE : View.GONE);
+        if (show) renderEditorOutline();
+    }
+
+    private void renderEditorOutline() {
+        if (editorOutlinePanel == null || editor == null) return;
+        editorOutlinePanel.removeAllViews();
+        editorOutlinePanel.addView(text("OUTLINE", 10, muted, true));
+        java.util.List<CodeEditorPolicy.Symbol> symbols = CodeEditorPolicy.findSymbols(currentName, editor.getText().toString());
+        if (symbols.isEmpty()) { editorOutlinePanel.addView(text("No symbols detected", 11, muted, false)); return; }
+        for (CodeEditorPolicy.Symbol symbol : symbols) {
+            TextView item = text(symbol.name, 11, ink, false);
+            item.setMaxLines(2); item.setPadding(dp(4), dp(8), dp(4), dp(8));
+            item.setOnClickListener(v -> {
+                int pos = Math.max(0, Math.min(symbol.offset, editor.length()));
+                editor.requestFocus(); editor.setSelection(pos);
+                editor.post(() -> { android.text.Layout layout=editor.getLayout(); if(layout!=null) editor.scrollTo(0,Math.max(0,layout.getLineTop(layout.getLineForOffset(pos)))); });
+            });
+            editorOutlinePanel.addView(item);
+        }
+    }
+
+    private void showEditorSymbols() {
+        if (editor == null) return;
+        java.util.List<CodeEditorPolicy.Symbol> symbols = CodeEditorPolicy.findSymbols(currentName, editor.getText().toString());
+        if (symbols.isEmpty()) { Toast.makeText(this, "No supported symbols found", Toast.LENGTH_SHORT).show(); return; }
+        String[] labels = new String[symbols.size()];
+        for (int i=0;i<symbols.size();i++) labels[i]=symbols.get(i).name+"  ·  line "+symbols.get(i).line;
+        new AlertDialog.Builder(this).setTitle("Go to symbol").setItems(labels,(d,which)->{
+            int pos=Math.max(0,Math.min(symbols.get(which).offset,editor.length()));
+            editor.requestFocus();editor.setSelection(pos);
+            android.text.Layout layout=editor.getLayout();
+            if(layout!=null)editor.scrollTo(0,Math.max(0,layout.getLineTop(layout.getLineForOffset(pos))));
+        }).setNegativeButton("Close",null).show();
+    }
+
     private void showGoToLine() {
         if (editor == null) return;
         EditText input = new EditText(this);
@@ -1047,7 +1106,8 @@ public class MainActivity extends Activity {
         find.setSingleLine(true); find.setHint("Find text");
         EditText replacement = new EditText(this);
         replacement.setSingleLine(true); replacement.setHint("Replace with");
-        panel.addView(find); panel.addView(replacement);
+        Switch matchCase = new Switch(this); matchCase.setText("Match case");
+        panel.addView(find); panel.addView(replacement); panel.addView(matchCase);
         AlertDialog dialog = new AlertDialog.Builder(this)
             .setTitle("Find & Replace")
             .setView(panel)
@@ -1061,8 +1121,10 @@ public class MainActivity extends Activity {
                 if (query.isEmpty()) { find.setError("Enter text to find"); return; }
                 String all = editor.getText().toString();
                 int start = Math.max(0, editor.getSelectionEnd());
-                int at = all.toLowerCase(java.util.Locale.ROOT).indexOf(query.toLowerCase(java.util.Locale.ROOT), start);
-                if (at < 0) at = all.toLowerCase(java.util.Locale.ROOT).indexOf(query.toLowerCase(java.util.Locale.ROOT));
+                String haystack = matchCase.isChecked() ? all : all.toLowerCase(java.util.Locale.ROOT);
+                String needle = matchCase.isChecked() ? query : query.toLowerCase(java.util.Locale.ROOT);
+                int at = haystack.indexOf(needle, start);
+                if (at < 0) at = haystack.indexOf(needle);
                 if (at < 0) Toast.makeText(this, "No match found", Toast.LENGTH_SHORT).show();
                 else { editor.requestFocus(); editor.setSelection(at, at + query.length()); }
             });
@@ -1070,9 +1132,13 @@ public class MainActivity extends Activity {
                 String query = find.getText().toString();
                 if (query.isEmpty()) { find.setError("Enter text to find"); return; }
                 String all = editor.getText().toString();
-                String updated = all.replace(query, replacement.getText().toString());
-                int count = (all.length() - all.replace(query, "").length()) / query.length();
-                editor.setText(updated);
+                java.util.regex.Pattern pattern = java.util.regex.Pattern.compile(java.util.regex.Pattern.quote(query),
+                    matchCase.isChecked() ? 0 : java.util.regex.Pattern.CASE_INSENSITIVE | java.util.regex.Pattern.UNICODE_CASE);
+                java.util.regex.Matcher matcher = pattern.matcher(all);
+                StringBuffer result = new StringBuffer(); int count = 0;
+                while (matcher.find()) { count++; matcher.appendReplacement(result, java.util.regex.Matcher.quoteReplacement(replacement.getText().toString())); }
+                matcher.appendTail(result);
+                editor.setText(result.toString());
                 Toast.makeText(this, count + " replacement(s)", Toast.LENGTH_SHORT).show();
             });
         });
@@ -2488,7 +2554,24 @@ public class MainActivity extends Activity {
             e.apply();Toast.makeText(this,"Settings saved",Toast.LENGTH_SHORT).show();recordDiagnostic("Settings updated");
         }));
         content.addView(text("Preferences apply to new editor sessions. Repository changes are accepted only in owner/name format.",12,muted,false));
+        content.addView(action("Open editor preferences", () -> showEditorPreferences()));
         content.addView(action("← Developer Studio",()->showDeveloperStudio()));
+    }
+
+    private void showEditorPreferences() {
+        base("Editor Preferences", "Tune the editor for your device.");
+        android.content.SharedPreferences prefs=getSharedPreferences("droidforge_suite",MODE_PRIVATE);
+        Switch wrap=new Switch(this);wrap.setText("Word wrap");wrap.setChecked(prefs.getBoolean("word_wrap",wordWrap));content.addView(wrap);
+        Switch outline=new Switch(this);outline.setText("Show outline by default");outline.setChecked(prefs.getBoolean("editor_outline_default",false));content.addView(outline);
+        EditText font=new EditText(this);font.setSingleLine(true);font.setInputType(InputType.TYPE_CLASS_NUMBER);font.setHint("Font size (10–22 sp)");font.setText(String.valueOf(prefs.getInt("editor_font_size",editorFontSize)));content.addView(font);
+        content.addView(action("Save editor preferences",()->{
+            int size;try{size=Integer.parseInt(font.getText().toString().trim());}catch(Exception e){font.setError("Enter 10–22");return;}
+            if(size<10||size>22){font.setError("Enter 10–22");return;}
+            wordWrap=wrap.isChecked();editorFontSize=size;
+            prefs.edit().putBoolean("word_wrap",wordWrap).putBoolean("editor_outline_default",outline.isChecked()).putInt("editor_font_size",size).apply();
+            Toast.makeText(this,"Editor preferences saved",Toast.LENGTH_SHORT).show();
+        }));
+        content.addView(action("← Settings Center",()->showSettingsCenter()));
     }
 
     private void showPluginManager() {
