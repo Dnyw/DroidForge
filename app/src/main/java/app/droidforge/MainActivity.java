@@ -825,6 +825,7 @@ public class MainActivity extends Activity {
         }));
                 repoPanel.addView(repoActions);
         LinearLayout githubTools = column();
+        githubTools.addView(action("☁  Cloud Development Workspace", () -> showCloudWorkspace()));
         githubTools.addView(action("🔐  Connect GitHub token", () -> connectGitHubToken()));
         githubTools.addView(action("＋  Create issue", () -> createGitHubIssue()));
         githubTools.addView(action("⑂  Create branch", () -> createGitHubBranch()));
@@ -1175,6 +1176,81 @@ public class MainActivity extends Activity {
                     .setView(scroll).setPositiveButton("Close", null).show();
             }
         }.execute();
+    }
+
+    private void showCloudWorkspace() {
+        base("Cloud Workspace", "Run controlled development tasks on a temporary Ubuntu runner.");
+        LinearLayout intro = column();
+        intro.addView(text("LINUX RUNNER", 12, muted, true));
+        intro.addView(text("Request a short-lived GitHub Actions runner to inspect the environment or build the Android project.", 14, ink, false));
+        intro.addView(text("The runner is temporary. Files created there are not permanent unless uploaded as artifacts.", 12, muted, false));
+        card(intro);
+        LinearLayout tasks = column();
+        tasks.addView(text("AVAILABLE TASKS", 12, muted, true));
+        tasks.addView(action("▣  Inspect Ubuntu environment", () -> confirmCloudTask("environment")));
+        tasks.addView(action("▶  Build Android debug APK", () -> confirmCloudTask("android-build")));
+        card(tasks);
+        LinearLayout access = column();
+        access.addView(text("REQUIREMENTS", 12, muted, true));
+        access.addView(text("Connect a fine-grained GitHub token with Actions: read and write permission for this repository. Contents: read is also required by the workflow.", 13, muted, false));
+        access.addView(action("Open GitHub Actions ↗", () -> openGitHubWeb("https://github.com/" + githubRepository + "/actions")));
+        access.addView(action("← Back to repository", () -> showGitHub()));
+        card(access);
+    }
+
+    private void confirmCloudTask(String task) {
+        String label = "environment".equals(task) ? "Inspect Ubuntu environment" : "Build Android debug APK";
+        new AlertDialog.Builder(this).setTitle("Start cloud task?")
+            .setMessage(label + "\n\nThis starts a temporary GitHub Actions runner for " + githubRepository + ".")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Start", (d, w) -> new CloudDispatchTask(task).execute())
+            .show();
+    }
+
+    private class CloudDispatchTask extends AsyncTask<Void, Void, Boolean> {
+        private final String task;
+        private String error;
+        CloudDispatchTask(String value) { task = value; }
+        protected Boolean doInBackground(Void... ignored) {
+            HttpURLConnection c = null;
+            try {
+                String token = getGitHubToken();
+                if (token == null) throw new IOException("Connect your GitHub token first.");
+                URL url = new URL("https://api.github.com/repos/" + githubRepository + "/actions/workflows/cloud-workspace.yml/dispatches");
+                c = (HttpURLConnection) url.openConnection();
+                c.setRequestMethod("POST"); c.setDoOutput(true);
+                c.setConnectTimeout(12000); c.setReadTimeout(15000);
+                c.setRequestProperty("Authorization", "Bearer " + token);
+                c.setRequestProperty("Accept", "application/vnd.github+json");
+                c.setRequestProperty("X-GitHub-Api-Version", "2022-11-28");
+                c.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+                JSONObject body = new JSONObject(); body.put("ref", "main");
+                JSONObject inputs = new JSONObject(); inputs.put("task", task); body.put("inputs", inputs);
+                OutputStream out = c.getOutputStream();
+                out.write(body.toString().getBytes("UTF-8")); out.close();
+                int code = c.getResponseCode();
+                if (code != 204) {
+                    InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
+                    ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+                    byte[] buffer = new byte[2048]; int n;
+                    while (in != null && (n = in.read(buffer)) != -1) bytes.write(buffer, 0, n);
+                    String detail = bytes.toString("UTF-8");
+                    if (code == 403 || code == 404) throw new IOException("GitHub rejected dispatch (HTTP " + code + "). Check Actions: read and write permission and workflow availability. " + detail);
+                    throw new IOException("GitHub API HTTP " + code + ": " + detail);
+                }
+                return true;
+            } catch (Exception e) { error = e.getMessage(); return false; }
+            finally { if (c != null) c.disconnect(); }
+        }
+        protected void onPostExecute(Boolean ok) {
+            if (isFinishing()) return;
+            if (ok) new AlertDialog.Builder(MainActivity.this).setTitle("Cloud task queued")
+                .setMessage("GitHub accepted the request. Open Actions to monitor the runner and download its artifact when the task finishes.")
+                .setPositiveButton("Open Actions", (d,w) -> openGitHubWeb("https://github.com/" + githubRepository + "/actions"))
+                .setNegativeButton("Close", null).show();
+            else new AlertDialog.Builder(MainActivity.this).setTitle("Could not start cloud task")
+                .setMessage(error == null ? "Unknown error" : error).setPositiveButton("OK", null).show();
+        }
     }
 
     private void loadGitHubPath(String path) {
