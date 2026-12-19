@@ -2210,7 +2210,7 @@ public class MainActivity extends Activity {
             "GitHub credentials: "+(tp.contains("iv")&&tp.contains("data")?"Encrypted token present":"Not connected"),
             "GGUF model reference: "+(sp.getString("model_uri",null)==null?"Not imported":"Imported"),
             "Cloud workflow: .github/workflows/cloud-workspace.yml",
-            "Application package: "+getPackageName(),"Version: "+getPackageManager().getPackageInfo(getPackageName(),0).versionName};
+            "Application package: "+getPackageName(),"Version: "+appVersionName()};
         for(String value:rows){TextView t=text("• "+value,13,ink,false);t.setPadding(dp(4),dp(9),dp(4),dp(9));card(t);}
         content.addView(action("Open GitHub",()->showGitHub()));
         content.addView(action("Open Cloud Workspace",()->showCloudWorkspace()));
