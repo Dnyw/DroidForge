@@ -1602,14 +1602,14 @@ public class MainActivity extends Activity {
                     comment.setPadding(dp(12),dp(10),dp(12),dp(10));comment.setBackground(shape(Color.WHITE,14,line));
                     LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-1,-2);cp.bottomMargin=dp(7);target.addView(comment,cp);
                 }
-                target.addView(action("＋  Add comment",()->promptGitHubComment(number)));
+                target.addView(action("＋  Add comment",()->promptGitHubComment(number,isPull)));
                 if(isPull) target.addView(action("Open review / merge controls on GitHub ↗",()->openGitHubWeb("https://github.com/"+githubRepository+"/pull/"+number)));
                 else target.addView(action("Manage labels and assignees on GitHub ↗",()->openGitHubWeb("https://github.com/"+githubRepository+"/issues/"+number)));
             } catch(Exception e){target.addView(text("Could not render details: "+e.getMessage(),13,0xFFB3261E,false));}
         }
     }
 
-    private void promptGitHubComment(int number) {
+    private void promptGitHubComment(int number, boolean isPull) {
         if(getGitHubToken()==null){connectGitHubToken();return;}
         EditText input=new EditText(this);input.setHint("Write a comment…");input.setMinLines(3);
         new AlertDialog.Builder(this).setTitle("Add comment to #"+number).setView(input)
@@ -1618,7 +1618,7 @@ public class MainActivity extends Activity {
                 if(value.isEmpty()){Toast.makeText(this,"Comment cannot be empty",Toast.LENGTH_SHORT).show();return;}
                 JSONObject payload=new JSONObject();
                 try{payload.put("body",value);}catch(Exception ignored){}
-                new GitHubWriteTask("POST","https://api.github.com/repos/"+githubRepository+"/issues/"+number+"/comments",payload.toString(),"Comment").execute();
+                new GitHubWriteTask("POST","https://api.github.com/repos/"+githubRepository+"/issues/"+number+"/comments",payload.toString(),(isPull?"Comment PR #":"Comment issue #")+number).execute();
             }).show();
     }
 
@@ -1751,8 +1751,14 @@ public class MainActivity extends Activity {
             try {
                 JSONObject json=new JSONObject(result);
                 String url=json.optString("html_url",json.optString("url",""));
-                Toast.makeText(MainActivity.this,kind+" created successfully",Toast.LENGTH_LONG).show();
-                if(!url.isEmpty()&&url.startsWith("https://github.com/"))openGitHubWeb(url);
+                Toast.makeText(MainActivity.this,kind+" completed successfully",Toast.LENGTH_LONG).show();
+                if(kind.startsWith("Comment PR #")) {
+                    int number=Integer.parseInt(kind.substring("Comment PR #".length()));
+                    openGitHubItemDetail(number,true);
+                } else if(kind.startsWith("Comment issue #")) {
+                    int number=Integer.parseInt(kind.substring("Comment issue #".length()));
+                    openGitHubItemDetail(number,false);
+                } else if(!url.isEmpty()&&url.startsWith("https://github.com/"))openGitHubWeb(url);
                 else loadGitHubSection(githubSection);
             }catch(Exception e){Toast.makeText(MainActivity.this,kind+" completed",Toast.LENGTH_SHORT).show();loadGitHubSection(githubSection);}
         }
