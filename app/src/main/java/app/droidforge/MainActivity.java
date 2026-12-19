@@ -16,12 +16,17 @@ import android.view.Gravity;
 import android.view.View;
 import android.widget.*;
 import java.io.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 
 public class MainActivity extends Activity {
     private static final int PICK_FOLDER = 41;
-    private static final int CREATE_FILE = 42;
     private LinearLayout root, content;
-    private Uri workspaceUri, currentFile;
+    private Uri workspaceUri, currentFolder, currentFile;
+    private final ArrayList<Uri> folderStack = new ArrayList<>();
+    private LinearLayout fileList;
+    private EditText fileSearch;
     private EditText editor;
     private TextView pathLabel, editorStatus;
     private String currentName = "Untitled.txt";
@@ -133,60 +138,279 @@ public class MainActivity extends Activity {
         if (request == PICK_FOLDER) {
             workspaceUri = uri;
             getContentResolver().takePersistableUriPermission(uri, data.getFlags() & (Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION));
-            showExplorer();
-        } else if (request == CREATE_FILE) {
-            currentFile = uri; currentName = "New file";
-            showEditor("");
+            currentFolder = workspaceUri;
+            folderStack.clear();
+            showExplorer(workspaceUri);
         }
     }
 
     private void showExplorer() {
-        base("File Explorer", "Browse your project files.");
-        LinearLayout toolbar = row();
-        toolbar.addView(text("PROJECT FOLDER", 12, muted, true), new LinearLayout.LayoutParams(0, -2, 1));
-        toolbar.addView(action("＋ New file", () -> createFile()));
-        card(toolbar);
-        pathLabel = text("Your selected folder", 13, muted, false);
-        card(pathLabel);
-        listFolder(workspaceUri);
-        content.addView(action("←  Home", () -> showHome()));
+        if (workspaceUri == null) { pickFolder(); return; }
+        currentFolder = workspaceUri;
+        folderStack.clear();
+        showExplorer(currentFolder);
     }
 
-    private void listFolder(Uri folder) {
+    private void showExplorer(Uri folder) {
+        currentFolder = folder;
+        base("File Explorer", "Manage your project files on this device.");
+        LinearLayout toolbar = row();
+        toolbar.addView(text("PROJECT", 12, muted, true), new LinearLayout.LayoutParams(0, -2, 1));
+        toolbar.addView(action("↻ Refresh", () -> renderFolderItems()));
+        card(toolbar);
+
+        LinearLayout tools = column();
+        tools.addView(action("＋ New file", () -> createFile()));
+        tools.addView(action("＋ New folder", () -> createFolder()));
+        card(tools);
+
+        String folderName = folder.equals(workspaceUri) ? "Project root" : queryDisplayName(folder);
+        pathLabel = text("📁  " + folderName, 13, muted, false);
+        card(pathLabel);
+
+        fileSearch = new EditText(this);
+        fileSearch.setSingleLine(true);
+        fileSearch.setTextSize(14);
+        fileSearch.setHint("Search files in this folder...");
+        fileSearch.setCompoundDrawablePadding(dp(8));
+        fileSearch.setPadding(dp(12), dp(8), dp(12), dp(8));
+        card(fileSearch);
+
+        fileList = column();
+        content.addView(fileList);
+        fileSearch.addTextChangedListener(new TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            public void onTextChanged(CharSequence s, int start, int before, int count) { renderFolderItems(); }
+            public void afterTextChanged(Editable e) {}
+        });
+        renderFolderItems();
+        content.addView(action("←  Back", () -> {
+            if (!folderStack.isEmpty()) {
+                Uri parent = folderStack.remove(folderStack.size() - 1);
+                showExplorer(parent);
+            } else showHome();
+        }));
+        content.addView(action("⌂  Home", () -> showHome()));
+    }
+
+    private String queryDisplayName(Uri uri) {
+        Cursor c = null;
         try {
-            String folderId = folder.equals(workspaceUri) ? DocumentsContract.getTreeDocumentId(workspaceUri) : DocumentsContract.getDocumentId(folder);
+            c = getContentResolver().query(uri, new String[]{DocumentsContract.Document.COLUMN_DISPLAY_NAME}, null, null, null);
+            if (c != null && c.moveToFirst()) return c.getString(0);
+        } catch (Exception ignored) {
+        } finally {
+            if (c != null) c.close();
+        }
+        return "Folder";
+    }
+
+    private void renderFolderItems() {
+        if (fileList == null || currentFolder == null) return;
+        fileList.removeAllViews();
+        Cursor c = null;
+        try {
+            String folderId = currentFolder.equals(workspaceUri)
+                ? DocumentsContract.getTreeDocumentId(workspaceUri)
+                : DocumentsContract.getDocumentId(currentFolder);
             Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(workspaceUri, folderId);
-            Cursor c = getContentResolver().query(children, new String[]{DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_MIME_TYPE}, null, null, null);
-            if (c == null) return;
-            boolean any = false;
+            c = getContentResolver().query(children, new String[]{
+                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                DocumentsContract.Document.COLUMN_MIME_TYPE,
+                DocumentsContract.Document.COLUMN_SIZE,
+                DocumentsContract.Document.COLUMN_LAST_MODIFIED
+            }, null, null, null);
+            if (c == null) {
+                fileList.addView(text("Storage provider did not return a file list.", 14, muted, false));
+                return;
+            }
+            ArrayList<FileEntry> entries = new ArrayList<>();
             while (c.moveToNext()) {
-                any = true;
-                String id = c.getString(0), name = c.getString(1), mime = c.getString(2);
-                Uri fileUri = DocumentsContract.buildDocumentUriUsingTree(workspaceUri, id);
-                LinearLayout item = row();
-                item.setPadding(dp(4), dp(10), dp(4), dp(10));
-                String symbol = DocumentsContract.Document.MIME_TYPE_DIR.equals(mime) ? "📁  " : "📄  ";
-                item.addView(text(symbol + name, 15, ink, false), new LinearLayout.LayoutParams(0, -2, 1));
+                entries.add(new FileEntry(
+                    c.getString(0), c.getString(1), c.getString(2),
+                    c.isNull(3) ? -1L : c.getLong(3),
+                    c.isNull(4) ? 0L : c.getLong(4)
+                ));
+            }
+            Collections.sort(entries, (a, b) -> {
+                boolean ad = DocumentsContract.Document.MIME_TYPE_DIR.equals(a.mime);
+                boolean bd = DocumentsContract.Document.MIME_TYPE_DIR.equals(b.mime);
+                if (ad != bd) return ad ? -1 : 1;
+                return a.name.compareToIgnoreCase(b.name);
+            });
+            String filter = fileSearch == null ? "" : fileSearch.getText().toString().trim().toLowerCase(java.util.Locale.ROOT);
+            int shown = 0;
+            for (FileEntry entry : entries) {
+                if (!entry.name.toLowerCase(java.util.Locale.ROOT).contains(filter)) continue;
+                shown++;
+                Uri itemUri = DocumentsContract.buildDocumentUriUsingTree(workspaceUri, entry.id);
+                boolean isFolder = DocumentsContract.Document.MIME_TYPE_DIR.equals(entry.mime);
+                LinearLayout item = column();
+                TextView title = text((isFolder ? "📁  " : fileIcon(entry.name) + "  ") + entry.name, 15, ink, true);
+                item.addView(title);
+                String detail = isFolder ? "Folder" : readableSize(entry.size) + "  ·  " + fileType(entry.name);
+                item.addView(text(detail, 12, muted, false));
+                item.setPadding(dp(4), dp(7), dp(4), dp(7));
                 item.setOnClickListener(v -> {
-                    if (DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)) {
-                        base(name, "Folder contents");
-                        content.addView(action("←  Back to project", () -> showExplorer()));
-                        listFolder(fileUri);
-                    } else openFile(fileUri, name);
+                    if (isFolder) {
+                        folderStack.add(currentFolder);
+                        showExplorer(itemUri);
+                    } else openFile(itemUri, entry.name);
+                });
+                item.setOnLongClickListener(v -> {
+                    showFileActions(itemUri, entry.name, isFolder);
+                    return true;
                 });
                 card(item);
             }
-            c.close();
-            if (!any) card(text("This folder is empty. Create a file to get started.", 14, muted, false));
-        } catch (Exception e) { card(text("Could not read this folder: " + e.getMessage(), 13, 0xFFB3261E, false)); }
+            if (shown == 0) {
+                String message = filter.isEmpty()
+                    ? "This folder is empty. Create a file or folder to get started."
+                    : "No files match \"" + filter + "\".";
+                fileList.addView(text(message, 14, muted, false));
+            }
+        } catch (Exception e) {
+            fileList.addView(text("Could not read this folder: " + e.getMessage(), 13, 0xFFB3261E, false));
+        } finally {
+            if (c != null) c.close();
+        }
+    }
+
+    private static class FileEntry {
+        final String id, name, mime;
+        final long size, modified;
+        FileEntry(String id, String name, String mime, long size, long modified) {
+            this.id = id; this.name = name; this.mime = mime; this.size = size; this.modified = modified;
+        }
+    }
+
+    private String readableSize(long bytes) {
+        if (bytes < 0) return "Size unavailable";
+        if (bytes < 1024) return bytes + " B";
+        if (bytes < 1024 * 1024) return String.format(java.util.Locale.ROOT, "%.1f KB", bytes / 1024.0);
+        return String.format(java.util.Locale.ROOT, "%.1f MB", bytes / (1024.0 * 1024.0));
+    }
+
+    private String fileType(String name) {
+        int dot = name.lastIndexOf('.');
+        return dot < 0 ? "File" : name.substring(dot + 1).toUpperCase(java.util.Locale.ROOT) + " file";
+    }
+
+    private String fileIcon(String name) {
+        String n = name.toLowerCase(java.util.Locale.ROOT);
+        if (n.endsWith(".java") || n.endsWith(".kt") || n.endsWith(".gradle") || n.endsWith(".js") || n.endsWith(".py") || n.endsWith(".json") || n.endsWith(".xml") || n.endsWith(".html") || n.endsWith(".css")) return "⌘";
+        if (n.endsWith(".md") || n.endsWith(".txt")) return "📝";
+        return "📄";
     }
 
     private void createFile() {
-        if (workspaceUri == null) return;
-        Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
-        i.addCategory(Intent.CATEGORY_OPENABLE);
-        i.setType("text/plain"); i.putExtra(Intent.EXTRA_TITLE, "NewFile.txt");
-        startActivityForResult(i, CREATE_FILE);
+        EditText input = new EditText(this);
+        input.setSingleLine(true);
+        input.setHint("Example: Main.java");
+        new AlertDialog.Builder(this)
+            .setTitle("Create new file")
+            .setView(input)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Create", (d, w) -> {
+                String name = input.getText().toString().trim();
+                if (name.isEmpty() || name.contains("/") || name.contains("\\") || name.equals(".") || name.equals("..")) {
+                    Toast.makeText(this, "Enter a valid file name", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                try {
+                    Uri created = DocumentsContract.createDocument(getContentResolver(), currentFolder, mimeForName(name), name);
+                    if (created == null) throw new IOException("Storage provider could not create the file");
+                    currentFile = created;
+                    currentName = name;
+                    showEditor("");
+                } catch (Exception e) {
+                    Toast.makeText(this, "Create failed: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                }
+            }).show();
+    }
+
+    private String mimeForName(String name) {
+        String n = name.toLowerCase(java.util.Locale.ROOT);
+        if (n.endsWith(".java") || n.endsWith(".kt") || n.endsWith(".js") || n.endsWith(".py") || n.endsWith(".css") || n.endsWith(".gradle")) return "text/plain";
+        if (n.endsWith(".json")) return "application/json";
+        if (n.endsWith(".xml")) return "application/xml";
+        if (n.endsWith(".html") || n.endsWith(".htm")) return "text/html";
+        if (n.endsWith(".md")) return "text/markdown";
+        return "text/plain";
+    }
+
+    private void createFolder() {
+        EditText input = new EditText(this);
+        input.setSingleLine(true);
+        input.setHint("Folder name");
+        new AlertDialog.Builder(this)
+            .setTitle("Create new folder")
+            .setView(input)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Create", (d, w) -> {
+                String name = input.getText().toString().trim();
+                if (name.isEmpty() || name.contains("/") || name.contains("\\") || name.equals(".") || name.equals("..")) {
+                    Toast.makeText(this, "Enter a valid folder name", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                try {
+                    Uri created = DocumentsContract.createDocument(getContentResolver(), currentFolder, DocumentsContract.Document.MIME_TYPE_DIR, name);
+                    if (created == null) throw new IOException("Storage provider could not create the folder");
+                    renderFolderItems();
+                    Toast.makeText(this, "Folder created", Toast.LENGTH_SHORT).show();
+                } catch (Exception e) {
+                    Toast.makeText(this, "Create failed: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                }
+            }).show();
+    }
+
+    private void showFileActions(Uri uri, String name, boolean isFolder) {
+        String[] actions = {"Rename", "Delete"};
+        new AlertDialog.Builder(this)
+            .setTitle(name)
+            .setItems(actions, (dialog, which) -> {
+                if (which == 0) renameItem(uri, name);
+                else new AlertDialog.Builder(this)
+                    .setTitle("Delete " + (isFolder ? "folder" : "file") + "?")
+                    .setMessage("This action cannot be undone.")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Delete", (d, w) -> {
+                        try {
+                            if (!DocumentsContract.deleteDocument(getContentResolver(), uri)) throw new IOException("Delete was not completed");
+                            renderFolderItems();
+                            Toast.makeText(this, "Deleted", Toast.LENGTH_SHORT).show();
+                        } catch (Exception e) {
+                            Toast.makeText(this, "Delete failed: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                        }
+                    }).show();
+            }).show();
+    }
+
+    private void renameItem(Uri uri, String oldName) {
+        EditText input = new EditText(this);
+        input.setSingleLine(true);
+        input.setText(oldName);
+        input.setSelection(oldName.length());
+        new AlertDialog.Builder(this)
+            .setTitle("Rename")
+            .setView(input)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Save", (d, w) -> {
+                String name = input.getText().toString().trim();
+                if (name.isEmpty() || name.contains("/") || name.contains("\\") || name.equals(".") || name.equals("..")) {
+                    Toast.makeText(this, "Enter a valid name", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                try {
+                    Uri renamed = DocumentsContract.renameDocument(getContentResolver(), uri, name);
+                    if (renamed == null) throw new IOException("Rename was not completed");
+                    renderFolderItems();
+                    Toast.makeText(this, "Renamed", Toast.LENGTH_SHORT).show();
+                } catch (Exception e) {
+                    Toast.makeText(this, "Rename failed: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                }
+            }).show();
     }
 
     private void openFile(Uri uri, String name) {
