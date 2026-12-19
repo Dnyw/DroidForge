@@ -24,6 +24,13 @@ android {
     }
 
     buildTypes {
+        debug {
+            // When a persistent keystore is configured, sign debug APKs with it too.
+            // This lets successive GitHub Actions APKs update the installed app in place.
+            if (System.getenv('ANDROID_KEYSTORE_PATH')) {
+                signingConfig signingConfigs.release
+            }
+        }
         release {
             if (System.getenv('ANDROID_KEYSTORE_PATH')) {
                 signingConfig signingConfigs.release
