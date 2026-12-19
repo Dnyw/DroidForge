@@ -262,7 +262,13 @@ public class MainActivity extends Activity {
                     showFileActions(itemUri, entry.name, isFolder);
                     return true;
                 });
-                card(item);
+                LinearLayout fileCard = column();
+                fileCard.setPadding(dp(14), dp(12), dp(14), dp(12));
+                fileCard.setBackgroundColor(Color.WHITE);
+                LinearLayout.LayoutParams fileCardParams = new LinearLayout.LayoutParams(-1, -2);
+                fileCardParams.bottomMargin = dp(8);
+                fileCard.addView(item);
+                fileList.addView(fileCard, fileCardParams);
             }
             if (shown == 0) {
                 String message = filter.isEmpty()
@@ -452,7 +458,8 @@ public class MainActivity extends Activity {
             public void onTextChanged(CharSequence s, int start, int before, int count) { updateEditorStatus(); }
             public void afterTextChanged(Editable e) {}
         });
-        content.addView(action("←  Back to files", () -> showExplorer()));
+        Uri returnFolder = currentFolder;
+        content.addView(action("←  Back to files", () -> showExplorer(returnFolder == null ? workspaceUri : returnFolder)));
     }
 
     private void updateEditorStatus() {
