@@ -29,7 +29,7 @@ This is a short-lived CI job, not a persistent Linux desktop or terminal session
 - [ ] Add project/file workspace
 - [ ] Add GitHub connection with least-privilege permissions
 - [ ] Add safe, predefined build jobs
-- [ ] Retrieve build logs and artifacts in Android
+- [x] Retrieve workflow job logs and inspect build artifacts in Android
 - [ ] Add local/offline workflows
 
 ## GitHub connection in DroidForge
