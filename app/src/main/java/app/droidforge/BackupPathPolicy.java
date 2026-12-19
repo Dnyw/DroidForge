@@ -7,7 +7,7 @@ final class BackupPathPolicy {
     /** Returns a normalized safe relative path, or null when the entry must be rejected. */
     static String normalizeEntry(String raw) {
         if (raw == null || raw.isEmpty() || raw.length() > 240) return null;
-        if (raw.startsWith("/") || raw.indexOf('\\\\') >= 0 || raw.indexOf(':') >= 0) return null;
+        if (raw.startsWith("/") || raw.indexOf('\\') >= 0 || raw.indexOf(':') >= 0) return null;
         boolean directory = raw.endsWith("/");
         String body = directory ? raw.substring(0, raw.length() - 1) : raw;
         if (body.isEmpty()) return null;
