@@ -441,7 +441,7 @@ public class MainActivity extends Activity {
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Create", (d, w) -> {
                 String name = input.getText().toString().trim();
-                if (name.isEmpty() || name.contains("/") || name.contains("\\") || name.equals(".") || name.equals("..")) {
+                if (name.isEmpty() || name.contains("/") || name.contains("\") || name.equals(".") || name.equals("..")) {
                     Toast.makeText(this, "Enter a valid file name", Toast.LENGTH_SHORT).show();
                     return;
                 }
@@ -475,7 +475,7 @@ public class MainActivity extends Activity {
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Create", (d, w) -> {
                 String name = input.getText().toString().trim();
-                if (name.isEmpty() || name.contains("/") || name.contains("\\") || name.equals(".") || name.equals("..")) {
+                if (name.isEmpty() || name.contains("/") || name.contains("\") || name.equals(".") || name.equals("..")) {
                     Toast.makeText(this, "Enter a valid folder name", Toast.LENGTH_SHORT).show();
                     return;
                 }
@@ -523,7 +523,7 @@ public class MainActivity extends Activity {
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Save", (d, w) -> {
                 String name = input.getText().toString().trim();
-                if (name.isEmpty() || name.contains("/") || name.contains("\\") || name.equals(".") || name.equals("..")) {
+                if (name.isEmpty() || name.contains("/") || name.contains("\") || name.equals(".") || name.equals("..")) {
                     Toast.makeText(this, "Enter a valid name", Toast.LENGTH_SHORT).show();
                     return;
                 }
@@ -1937,9 +1937,9 @@ public class MainActivity extends Activity {
         String[] labels={"Java console","Python","Node.js","Android Gradle"};
         String[] names={"Main.java","main.py","index.js","build.gradle"};
         String[] bodies={
-            "public class Main {\\n    public static void main(String[] args) {\\n        System.out.println(\\"Hello, DroidForge!\\");\\n    }\\n}\\n",
-            "def main():\\n    print(\\"Hello, DroidForge!\\")\\n\\nif __name__ == \\"__main__\\":\\n    main()\\n",
-            "console.log(\\"Hello, DroidForge!\\");\\n",
+            "public class Main {\\n    public static void main(String[] args) {\\n        System.out.println(\"Hello, DroidForge!\");\\n    }\\n}\\n",
+            "def main():\\n    print(\"Hello, DroidForge!\")\\n\\nif __name__ == \"__main__\":\\n    main()\\n",
+            "console.log(\"Hello, DroidForge!\");\\n",
             "plugins { id 'com.android.application' }\\n\\nandroid { namespace 'example.app'; compileSdk 34 }\\n"
         };
         for(int i=0;i<labels.length;i++){final int n=i;content.addView(action("＋ "+labels[i],()->createTemplateFile(names[n],bodies[n])));}
