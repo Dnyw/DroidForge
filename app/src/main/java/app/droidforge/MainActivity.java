@@ -1166,7 +1166,14 @@ public class MainActivity extends Activity {
                 detail = "#" + item.optInt("number") + "  ·  " + item.optString("state")
                     + "  ·  " + (item.optJSONObject("user") == null ? "" : item.optJSONObject("user").optString("login"));
                 if ("Pull requests".equals(section) && item.optBoolean("draft")) detail += "  ·  Draft";
-                entry.addView(action(title, () -> openGitHubWeb(item.optString("html_url"))));
+                if ("Issues".equals(section) || "Pull requests".equals(section)) {
+                    final int number = item.optInt("number");
+                    final boolean isPull = "Pull requests".equals(section);
+                    entry.addView(action(title, () -> openGitHubItemDetail(number, isPull)));
+                    entry.addView(action("Open on github.com ↗", () -> openGitHubWeb(item.optString("html_url"))));
+                } else {
+                    entry.addView(action(title, () -> openGitHubWeb(item.optString("html_url"))));
+                }
             }
             if (!"Code".equals(section) && !"Branches".equals(section) && !"Commits".equals(section)) { }
             entry.addView(text(detail, 12, muted, false));
@@ -1523,6 +1530,95 @@ public class MainActivity extends Activity {
                     Toast.makeText(this, "Token format not recognized", Toast.LENGTH_LONG).show(); return;
                 }
                 saveGitHubToken(value);
+            }).show();
+    }
+
+
+    private void openGitHubItemDetail(int number, boolean isPull) {
+        base((isPull ? "Pull request #" : "Issue #") + number, "GitHub repository detail");
+        LinearLayout detail = column();
+        content.addView(detail);
+        detail.addView(text("Loading details…", 14, muted, false));
+        String kind = isPull ? "pulls" : "issues";
+        new GitHubItemDetailTask(number, isPull, detail).execute(
+            "https://api.github.com/repos/" + githubRepository + "/" + kind + "/" + number,
+            "https://api.github.com/repos/" + githubRepository + "/issues/" + number + "/comments?per_page=50"
+        );
+        content.addView(action("← Back to " + (isPull ? "Pull requests" : "Issues"), () -> loadGitHubSection(isPull ? "Pull requests" : "Issues")));
+        content.addView(action("Open full page on GitHub ↗", () -> openGitHubWeb("https://github.com/" + githubRepository + "/" + (isPull ? "pull" : "issues") + "/" + number)));
+    }
+
+    private class GitHubItemDetailTask extends AsyncTask<String, Void, JSONObject[]> {
+        final int number; final boolean isPull; final LinearLayout target; String error;
+        GitHubItemDetailTask(int n, boolean p, LinearLayout v) { number=n; isPull=p; target=v; }
+        protected JSONObject[] doInBackground(String... urls) {
+            JSONObject[] values = new JSONObject[2];
+            try {
+                String token = getGitHubToken();
+                for (int i=0;i<2;i++) {
+                    HttpURLConnection c=(HttpURLConnection)new URL(urls[i]).openConnection();
+                    c.setConnectTimeout(12000); c.setReadTimeout(15000);
+                    c.setRequestProperty("Accept","application/vnd.github+json");
+                    c.setRequestProperty("X-GitHub-Api-Version","2022-11-28");
+                    if(token!=null)c.setRequestProperty("Authorization","Bearer "+token);
+                    int code=c.getResponseCode();
+                    InputStream in=code>=200&&code<300?c.getInputStream():c.getErrorStream();
+                    ByteArrayOutputStream out=new ByteArrayOutputStream(); byte[] b=new byte[4096]; int n;
+                    while(in!=null&&(n=in.read(b))!=-1)out.write(b,0,n);
+                    String response=out.toString("UTF-8"); c.disconnect();
+                    if(code<200||code>=300)throw new IOException("GitHub API HTTP "+code+": "+response);
+                    if(i==0)values[0]=new JSONObject(response);else values[1]=new JSONObject().put("items",new JSONArray(response));
+                }
+                return values;
+            } catch(Exception e) { error=e.getMessage(); return null; }
+        }
+        protected void onPostExecute(JSONObject[] values) {
+            if(isFinishing()||target==null)return;
+            target.removeAllViews();
+            if(values==null){target.addView(text("Could not load details: "+error,13,0xFFB3261E,false));return;}
+            try {
+                JSONObject item=values[0]; JSONArray comments=values[1].optJSONArray("items");
+                String state=item.optString("state","unknown");
+                String author=item.optJSONObject("user")==null?"":item.optJSONObject("user").optString("login","");
+                target.addView(text(item.optString("title","(untitled)"),20,ink,true));
+                target.addView(text("#"+number+"  ·  "+state.toUpperCase(java.util.Locale.ROOT)+(item.optBoolean("draft")?"  ·  DRAFT":"")+"  ·  @"+author,12,muted,true));
+                String body=item.optString("body","").trim();
+                TextView description=text(body.isEmpty()?"No description provided.":body,14,ink,false);
+                description.setTextIsSelectable(true); description.setPadding(dp(14),dp(14),dp(14),dp(14));
+                description.setBackground(shape(Color.WHITE,16,line)); target.addView(description);
+                JSONArray labels=item.optJSONArray("labels");
+                if(labels!=null&&labels.length()>0){StringBuilder names=new StringBuilder("Labels: ");for(int i=0;i<labels.length();i++){if(i>0)names.append(" · ");JSONObject label=labels.optJSONObject(i);names.append(label==null?"":label.optString("name"));}target.addView(text(names.toString(),12,muted,false));}
+                if(isPull){
+                    target.addView(text("Base: "+item.optString("base", "—")+"  ←  Head: "+item.optString("head","—"),12,muted,false));
+                    target.addView(text("Changed files: "+item.optInt("changed_files")+"  ·  Commits: "+item.optInt("commits")+"  ·  Additions: "+item.optInt("additions")+"  ·  Deletions: "+item.optInt("deletions"),12,muted,false));
+                }
+                target.addView(text("COMMENTS  ·  "+(comments==null?0:comments.length()),12,muted,true));
+                if(comments!=null)for(int i=0;i<comments.length();i++){
+                    JSONObject c=comments.optJSONObject(i); if(c==null)continue;
+                    JSONObject user=c.optJSONObject("user");
+                    LinearLayout comment=column();
+                    comment.addView(text("@"+(user==null?"unknown":user.optString("login"))+"  ·  "+c.optString("created_at"),12,muted,true));
+                    TextView commentBody=text(c.optString("body",""),13,ink,false);commentBody.setTextIsSelectable(true);comment.addView(commentBody);
+                    comment.setPadding(dp(12),dp(10),dp(12),dp(10));comment.setBackground(shape(Color.WHITE,14,line));
+                    LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-1,-2);cp.bottomMargin=dp(7);target.addView(comment,cp);
+                }
+                target.addView(action("＋  Add comment",()->promptGitHubComment(number)));
+                if(isPull) target.addView(action("Open review / merge controls on GitHub ↗",()->openGitHubWeb("https://github.com/"+githubRepository+"/pull/"+number)));
+                else target.addView(action("Manage labels and assignees on GitHub ↗",()->openGitHubWeb("https://github.com/"+githubRepository+"/issues/"+number)));
+            } catch(Exception e){target.addView(text("Could not render details: "+e.getMessage(),13,0xFFB3261E,false));}
+        }
+    }
+
+    private void promptGitHubComment(int number) {
+        if(getGitHubToken()==null){connectGitHubToken();return;}
+        EditText input=new EditText(this);input.setHint("Write a comment…");input.setMinLines(3);
+        new AlertDialog.Builder(this).setTitle("Add comment to #"+number).setView(input)
+            .setNegativeButton("Cancel",null).setPositiveButton("Comment",(d,w)->{
+                String value=input.getText().toString().trim();
+                if(value.isEmpty()){Toast.makeText(this,"Comment cannot be empty",Toast.LENGTH_SHORT).show();return;}
+                JSONObject payload=new JSONObject();
+                try{payload.put("body",value);}catch(Exception ignored){}
+                new GitHubWriteTask("POST","https://api.github.com/repos/"+githubRepository+"/issues/"+number+"/comments",payload.toString(),"Comment").execute();
             }).show();
     }
 
