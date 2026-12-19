@@ -56,7 +56,15 @@ For repeatable updates, create one private release keystore and keep a secure of
 - `ANDROID_KEY_ALIAS`
 - `ANDROID_KEY_PASSWORD`
 
-Never commit the keystore or passwords. The release workflow uses these secrets only when all are present. A release signed with a different certificate from an already-installed debug build requires a one-time uninstall/reinstall; after that, matching signed releases can update in place while preserving app data.
+Never commit the keystore or passwords. On Android with Termux, you can generate a keystore locally (keep the password private):
+
+```sh
+pkg install openjdk-17 coreutils
+keytool -genkeypair -v -keystore "$HOME/droidforge-release.jks" -alias droidforge -keyalg RSA -keysize 3072 -validity 10000
+base64 -w 0 "$HOME/droidforge-release.jks" > "$HOME/droidforge-release.base64"
+```
+
+Copy the contents of `$HOME/droidforge-release.base64` into the `ANDROID_SIGNING_KEY_BASE64` Actions secret. Add the keystore and key passwords as their matching secrets and set `ANDROID_KEY_ALIAS` to `droidforge`. Keep both the original `.jks` file and passwords in a secure private backup. The release workflow skips release compilation until all four secrets exist. A release signed with a different certificate from an already-installed debug build requires a one-time uninstall/reinstall; after that, matching signed releases can update in place while preserving app data.
 
 ## Contributing
 
