@@ -744,14 +744,16 @@ public class MainActivity extends Activity {
 
     private void showCodeSnippets() {
         if (editor == null) return;
+        String className = currentName.replaceAll("[^A-Za-z0-9_]", "").replaceAll("^[0-9]+", "");
+        if (className.isEmpty()) className = "NewClass";
         String[] labels = {"Java class", "Java main method", "Python starter", "HTML page", "JSON object", "Markdown notes"};
         String[] snippets = {
-            "public class " + currentName.replaceAll("[^A-Za-z0-9_]", "").replaceAll("^[0-9]+", "") + " {\\n    \\n}\\n",
-            "public static void main(String[] args) {\\n    \\n}\\n",
-            "def main():\\n    print(\\"Hello, world!\\")\\n\\nif __name__ == \\"__main__\\":\\n    main()\\n",
-            "<!doctype html>\\n<html lang=\\"en\\">\\n<head>\\n  <meta charset=\\"utf-8\\">\\n  <meta name=\\"viewport\\" content=\\"width=device-width, initial-scale=1\\">\\n  <title>Page title</title>\\n</head>\\n<body>\\n  <h1>Hello</h1>\\n</body>\\n</html>\\n",
-            "{\\n  \\"name\\": \\"value\\",\\n  \\"enabled\\": true\\n}\\n",
-            "# Project notes\\n\\n## Overview\\n\\n## Tasks\\n- [ ] First task\\n"
+            "public class " + className + " {\n    \n}\n",
+            "public static void main(String[] args) {\n    \n}\n",
+            "def main():\n    print(\"Hello, world!\")\n\nif __name__ == \"__main__\":\n    main()\n",
+            "<!doctype html>\n<html lang=\"en\">\n<head>\n  <meta charset=\"utf-8\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n  <title>Page title</title>\n</head>\n<body>\n  <h1>Hello</h1>\n</body>\n</html>\n",
+            "{\n  \"name\": \"value\",\n  \"enabled\": true\n}\n",
+            "# Project notes\n\n## Overview\n\n## Tasks\n- [ ] First task\n"
         };
         new AlertDialog.Builder(this).setTitle("Insert code snippet")
             .setItems(labels, (dialog, which) -> {
@@ -775,7 +777,7 @@ public class MainActivity extends Activity {
                     String value = editor.getText().toString();
                     int line = 1, position = 0;
                     while (line < target && position < value.length()) {
-                        if (value.charAt(position++) == '\\n') line++;
+                        if (value.charAt(position++) == '\n') line++;
                     }
                     if (target < 1 || line != target) throw new IllegalArgumentException();
                     editor.requestFocus();
