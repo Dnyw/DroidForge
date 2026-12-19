@@ -2149,13 +2149,14 @@ public class MainActivity extends Activity {
         new AlertDialog.Builder(this).setTitle("Restore workspace backup?")
             .setMessage("Files from this ZIP will be added or replaced in the selected project folder. Only safe relative paths are accepted.")
             .setNegativeButton("Cancel",null).setPositiveButton("Restore",(d,w)->{
-                int restored=0;long total=0;
+                int restored=0;long total=0;int entryCount=0;
                 try(InputStream raw=getContentResolver().openInputStream(backupUri);java.util.zip.ZipInputStream zip=new java.util.zip.ZipInputStream(raw)){
                     java.util.zip.ZipEntry entry;while((entry=zip.getNextEntry())!=null){
+                        if(!BackupPathPolicy.isEntryCountAllowed(++entryCount))throw new IOException("Restore entry limit exceeded (2000 entries)");
                         String path=BackupPathPolicy.normalizeEntry(entry.getName());if(path==null){zip.closeEntry();continue;}
                         String[] parts=path.split("/");Uri parent=workspaceUri;boolean valid=true;
                         for(int i=0;i<parts.length-(entry.isDirectory()?0:1);i++){if(parts[i].isEmpty())continue;parent=findOrCreateFolder(parent,parts[i]);if(parent==null){valid=false;break;}}
-                        if(valid&&!entry.isDirectory()&&parts.length>0){String name=parts[parts.length-1];if(name.isEmpty())continue;Uri file=DocumentsContract.createDocument(getContentResolver(),parent,mimeForName(name),name);if(file==null)file=findChildDocument(parent,name);
+                        if(valid&&!entry.isDirectory()&&parts.length>0){String name=parts[parts.length-1];if(name.isEmpty())continue;Uri file=findChildDocument(parent,name);if(file==null)file=DocumentsContract.createDocument(getContentResolver(),parent,mimeForName(name),name);
                             if(file!=null){try(OutputStream out=getContentResolver().openOutputStream(file,"w")){if(out!=null){byte[] buf=new byte[8192];int n;while((n=zip.read(buf))>0){total+=n;if(total>200L*1024*1024)throw new IOException("Restore size limit exceeded (200 MB)");out.write(buf,0,n);}restored++;}}}
                         }if(restored>=1000)break;zip.closeEntry();
                     }

@@ -32,6 +32,13 @@ public class BackupPathPolicyTest {
         assertNull(BackupPathPolicy.normalizeEntry("folder/" + repeat('b', 121)));
     }
 
+    @Test public void enforcesEntryCountLimitIncludingDirectories() {
+        assertFalse(BackupPathPolicy.isEntryCountAllowed(0));
+        assertTrue(BackupPathPolicy.isEntryCountAllowed(1));
+        assertTrue(BackupPathPolicy.isEntryCountAllowed(2000));
+        assertFalse(BackupPathPolicy.isEntryCountAllowed(2001));
+    }
+
     private static String repeat(char c, int count) {
         StringBuilder out = new StringBuilder();
         for (int i = 0; i < count; i++) out.append(c);

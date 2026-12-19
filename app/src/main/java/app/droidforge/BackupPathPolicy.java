@@ -2,7 +2,12 @@ package app.droidforge;
 
 /** Strict ZIP entry path validation for workspace restore. */
 final class BackupPathPolicy {
+    static final int MAX_ENTRIES = 2000;
     private BackupPathPolicy() {}
+
+    static boolean isEntryCountAllowed(int count) {
+        return count > 0 && count <= MAX_ENTRIES;
+    }
 
     /** Returns a normalized safe relative path, or null when the entry must be rejected. */
     static String normalizeEntry(String raw) {
