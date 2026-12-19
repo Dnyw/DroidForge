@@ -8,6 +8,10 @@ import android.provider.DocumentsContract;
 import android.database.Cursor;
 import android.graphics.Typeface;
 import android.graphics.Color;
+import android.text.Editable;
+import android.text.TextWatcher;
+import android.text.InputType;
+import android.app.AlertDialog;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.*;
@@ -19,7 +23,7 @@ public class MainActivity extends Activity {
     private LinearLayout root, content;
     private Uri workspaceUri, currentFile;
     private EditText editor;
-    private TextView pathLabel;
+    private TextView pathLabel, editorStatus;
     private String currentName = "Untitled.txt";
     private final int bg = 0xFFF5F7FB, ink = 0xFF182230, muted = 0xFF687586;
     private final int blue = 0xFF315EFB, line = 0xFFE4E9F0;
@@ -201,6 +205,7 @@ public class MainActivity extends Activity {
         base(currentName, "Code Editor  ·  Plain text");
         LinearLayout bar = row();
         bar.addView(text("EDITING FILE", 12, muted, true), new LinearLayout.LayoutParams(0, -2, 1));
+        bar.addView(action("Find", () -> showFindReplace()));
         bar.addView(action("Save", () -> saveFile()));
         card(bar);
         editor = new EditText(this);
@@ -209,16 +214,80 @@ public class MainActivity extends Activity {
         editor.setTypeface(Typeface.MONOSPACE);
         editor.setPadding(dp(14), dp(14), dp(14), dp(14));
         editor.setBackgroundColor(0xFF172231);
-        editor.setMinLines(16); editor.setText(value);
-        content.addView(editor, new LinearLayout.LayoutParams(-1, -1));
+        editor.setMinLines(16);
+        editor.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        editor.setHorizontallyScrolling(true);
+        editor.setText(value);
+        content.addView(editor, new LinearLayout.LayoutParams(-1, -2));
+        editorStatus = text("Line 1  ·  Column 1  ·  0 characters", 12, muted, false);
+        editorStatus.setPadding(dp(4), dp(10), dp(4), dp(8));
+        content.addView(editorStatus);
+        updateEditorStatus();
+        editor.addTextChangedListener(new TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            public void onTextChanged(CharSequence s, int start, int before, int count) { updateEditorStatus(); }
+            public void afterTextChanged(Editable e) {}
+        });
         content.addView(action("←  Back to files", () -> showExplorer()));
+    }
+
+    private void updateEditorStatus() {
+        if (editor == null || editorStatus == null) return;
+        int pos = Math.max(0, editor.getSelectionStart());
+        String value = editor.getText().toString();
+        int line = 1, column = 1;
+        for (int i = 0; i < Math.min(pos, value.length()); i++) {
+            if (value.charAt(i) == '\\n') { line++; column = 1; } else column++;
+        }
+        editorStatus.setText("Line " + line + "  ·  Column " + column + "  ·  " + value.length() + " characters");
+    }
+
+    private void showFindReplace() {
+        if (editor == null) return;
+        LinearLayout panel = column();
+        panel.setPadding(dp(20), dp(8), dp(20), 0);
+        EditText find = new EditText(this);
+        find.setSingleLine(true); find.setHint("Find text");
+        EditText replacement = new EditText(this);
+        replacement.setSingleLine(true); replacement.setHint("Replace with");
+        panel.addView(find); panel.addView(replacement);
+        AlertDialog dialog = new AlertDialog.Builder(this)
+            .setTitle("Find & Replace")
+            .setView(panel)
+            .setNegativeButton("Close", null)
+            .setNeutralButton("Find next", null)
+            .setPositiveButton("Replace all", null)
+            .create();
+        dialog.setOnShowListener(v -> {
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(w -> {
+                String query = find.getText().toString();
+                if (query.isEmpty()) { find.setError("Enter text to find"); return; }
+                String all = editor.getText().toString();
+                int start = Math.max(0, editor.getSelectionEnd());
+                int at = all.toLowerCase(java.util.Locale.ROOT).indexOf(query.toLowerCase(java.util.Locale.ROOT), start);
+                if (at < 0) at = all.toLowerCase(java.util.Locale.ROOT).indexOf(query.toLowerCase(java.util.Locale.ROOT));
+                if (at < 0) Toast.makeText(this, "No match found", Toast.LENGTH_SHORT).show();
+                else { editor.requestFocus(); editor.setSelection(at, at + query.length()); }
+            });
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(w -> {
+                String query = find.getText().toString();
+                if (query.isEmpty()) { find.setError("Enter text to find"); return; }
+                String all = editor.getText().toString();
+                String updated = all.replace(query, replacement.getText().toString());
+                int count = (all.length() - all.replace(query, "").length()) / query.length();
+                editor.setText(updated);
+                Toast.makeText(this, count + " replacement(s)", Toast.LENGTH_SHORT).show();
+            });
+        });
+        dialog.show();
     }
 
     private void saveFile() {
         if (currentFile == null || editor == null) return;
         try {
             OutputStream out = getContentResolver().openOutputStream(currentFile, "wt");
-            out.write(editor.getText().toString().getBytes("UTF-8")); out.close();
+            if (out == null) throw new IOException("Cannot open output stream");
+            out.write(editor.getText().toString().getBytes("UTF-8")); out.flush(); out.close();
             Toast.makeText(this, "Saved " + currentName, Toast.LENGTH_SHORT).show();
         } catch (Exception e) {
             Toast.makeText(this, "Save failed: " + e.getMessage(), Toast.LENGTH_LONG).show();
