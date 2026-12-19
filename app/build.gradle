@@ -17,6 +17,8 @@ android {
     signingConfigs {
         release {
             storeFile file(System.getenv('ANDROID_KEYSTORE_PATH') ?: 'release-keystore.jks')
+            // The persistent DroidForge signing file is PKCS12, despite its .jks filename.
+            storeType 'PKCS12'
             storePassword System.getenv('ANDROID_KEYSTORE_PASSWORD')
             keyAlias System.getenv('ANDROID_KEY_ALIAS')
             keyPassword System.getenv('ANDROID_KEY_PASSWORD')
@@ -25,8 +27,7 @@ android {
 
     buildTypes {
         debug {
-            // When a persistent keystore is configured, sign debug APKs with it too.
-            // This lets successive GitHub Actions APKs update the installed app in place.
+            // Use the persistent certificate for debug APKs so updates install in place.
             if (System.getenv('ANDROID_KEYSTORE_PATH')) {
                 signingConfig signingConfigs.release
             }
