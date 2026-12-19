@@ -1,0 +1,60 @@
+name: Runner Capability Check
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Inspect compute and build capabilities
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p reports
+          {
+            echo "DroidForge Runner Capability Report"
+            echo "==================================="
+            echo "UTC: $(date -u +'%Y-%m-%dT%H:%M:%SZ')"
+            echo
+            echo "CPU"
+            lscpu | grep -E '^(Architecture|CPU\(s\)|Model name|Thread\(s\) per core|Core\(s\) per socket):' || true
+            echo
+            echo "MEMORY"
+            free -h
+            echo
+            echo "DISK"
+            df -h /
+            echo
+            echo "ANDROID BUILD TOOLS"
+            for tool in sdkmanager adb gradle; do
+              if command -v "$tool" >/dev/null 2>&1; then
+                echo "$tool: $(command -v "$tool")"
+              else
+                echo "$tool: not on PATH"
+              fi
+            done
+            echo "ANDROID_HOME=${ANDROID_HOME:-unset}"
+            echo "ANDROID_SDK_ROOT=${ANDROID_SDK_ROOT:-unset}"
+            echo
+            echo "NETWORK CHECK"
+            if command -v curl >/dev/null 2>&1; then
+              curl -I --max-time 10 https://github.com 2>&1 | head -n 5 || true
+            fi
+            echo
+            echo "AVAILABLE SPACE FOR WORKSPACE"
+            du -sh . 2>/dev/null || true
+          } | tee reports/capability-report.txt
+
+      - name: Upload report
+        uses: actions/upload-artifact@v4
+        with:
+          name: droidforge-runner-capability-report
+          path: reports/capability-report.txt
+          retention-days: 7
