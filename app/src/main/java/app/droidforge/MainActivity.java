@@ -150,8 +150,8 @@ public class MainActivity extends Activity {
 
     private void listFolder(Uri folder) {
         try {
-            String docId = DocumentsContract.getTreeDocumentId(workspaceUri);
-            Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(workspaceUri, DocumentsContract.getDocumentId(folder));
+            String folderId = folder.equals(workspaceUri) ? DocumentsContract.getTreeDocumentId(workspaceUri) : DocumentsContract.getDocumentId(folder);
+            Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(workspaceUri, folderId);
             Cursor c = getContentResolver().query(children, new String[]{DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_MIME_TYPE}, null, null, null);
             if (c == null) return;
             boolean any = false;
