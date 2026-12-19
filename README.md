@@ -113,3 +113,12 @@ The Android repository browser now includes:
 - More consistent rounded repository list cards.
 
 These are repository-scoped views. Creating issues, pull requests, branches, and file commits still uses the connected fine-grained token and GitHub's permission checks. Branch browsing and README previews are read-only.
+
+
+## GitHub issue and pull request details
+
+- Tap an Issue or Pull Request title to open its in-app detail view.
+- Shows title, state, author, description, labels and discussion comments.
+- Pull requests also show base/head branches, changed-file count, commits, additions and deletions.
+- Add comments using the GitHub Issues Comments API with the connected token.
+- Review, merge, label, assignee and close/reopen controls link to the corresponding GitHub web page; they are not simulated in-app actions.
