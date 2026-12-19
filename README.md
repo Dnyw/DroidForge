@@ -135,3 +135,21 @@ This release groups five GitHub workflow improvements:
 - **GitHub dashboard:** repository overview shows visibility, default branch, description, stars, forks, open issues and watchers, with shortcuts to key sections.
 
 Write operations require a fine-grained GitHub token and matching repository permissions. Public repository browsing remains available without signing in. The current release is version 1.1.0 (versionCode 10).
+
+
+## DroidForge 2.0.0 — Developer Studio batches 11–20
+
+This milestone adds a unified Developer Studio entry point and groups ten Android-first feature areas:
+
+- **Batch 11 — Editor productivity:** indent, unindent, duplicate current line and select all, alongside the existing tabs, syntax coloring, find/replace, snippets and line navigation.
+- **Batch 12 — Project Explorer:** reuses Android's Storage Access Framework project browser, recursive filename search and file opening. Advanced tree multi-select and bulk operations remain future work.
+- **Batch 13 — Local console:** a restricted built-in command console supports `help`, `pwd`, `ls`, `find`, `info` and `clear`. It deliberately does not execute arbitrary shell commands or require root.
+- **Batch 14 — Build System:** provides direct access to predefined debug build, unit-test, lint, dependency-report and audit jobs.
+- **Batch 15 — Diagnostics:** displays DroidForge-owned diagnostic records. Android does not grant ordinary apps unrestricted access to other apps' Logcat.
+- **Batch 16 — Cloud Workspace:** links to the existing temporary GitHub Actions task runner and workflow inspector.
+- **Batch 17 — Remote Development:** links into the existing GitHub repository, branch, file, issue, pull-request and Actions tools. This is API-based repository work, not a persistent remote IDE session.
+- **Batch 18 — Build Automation:** saves one preferred predefined cloud task profile on-device and can dispatch it again.
+- **Batch 19 — Project templates:** creates one Java, Python, Node.js or Android Gradle starter file in the selected project folder.
+- **Batch 20 — Coding Assistant:** includes an offline, rule-based source-context helper for basic file summaries and TODO/FIXME searches. It is not a generative AI model, compiler, or full bug detector.
+
+The release is version 2.0.0 (versionCode 11). Existing application ID and signing configuration are preserved. Cloud tasks still run on temporary GitHub Actions runners; artifacts and logs are accessed through Actions.
