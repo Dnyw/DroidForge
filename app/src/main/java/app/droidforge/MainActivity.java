@@ -150,7 +150,7 @@ public class MainActivity extends Activity {
         info.addView(text("Designed for Android", 16, ink, true));
         info.addView(text("Local-first • Your files stay in your chosen folder • Cloud builds come later", 13, muted, false));
         card(info);
-        TextView footer = text("DroidForge 0.2.0  ·  Android control surface", 11, muted, false);
+        TextView footer = text("DroidForge 0.3.0  ·  Android development workspace", 11, muted, false);
         footer.setGravity(Gravity.CENTER); root.addView(footer);
     }
 
