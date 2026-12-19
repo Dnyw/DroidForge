@@ -54,9 +54,12 @@ jobs:
             echo "$SIGNING_KEY" | base64 --decode > "$KEYSTORE_FILE"
             test -s "$KEYSTORE_FILE"
 
-            echo "Checking PKCS12 keystore and alias..."
+            echo "Decoded keystore size: $(wc -c < "$KEYSTORE_FILE") bytes"
+            echo "Checking PKCS12 keystore and alias (safe diagnostic output; no passwords are printed)..."
+            # Keep keytool's error text visible so a wrong store password, alias,
+            # or malformed Base64 keystore can be distinguished from one another.
             keytool -list -storetype PKCS12 -keystore "$KEYSTORE_FILE" \
-              -storepass "$STORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null
+              -storepass "$STORE_PASSWORD" -alias "$KEY_ALIAS"
 
             echo "Checking private-key password by performing a temporary signing test..."
             mkdir -p "$RUNNER_TEMP/signing-probe"
