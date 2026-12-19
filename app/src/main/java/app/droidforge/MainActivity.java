@@ -2152,7 +2152,7 @@ public class MainActivity extends Activity {
                 int restored=0;long total=0;
                 try(InputStream raw=getContentResolver().openInputStream(backupUri);java.util.zip.ZipInputStream zip=new java.util.zip.ZipInputStream(raw)){
                     java.util.zip.ZipEntry entry;while((entry=zip.getNextEntry())!=null){
-                        String path=entry.getName();if(path==null||path.startsWith("/")||path.contains("..")||path.contains("\\\\")||path.length()>240)continue;
+                        String path=BackupPathPolicy.normalizeEntry(entry.getName());if(path==null){zip.closeEntry();continue;}
                         String[] parts=path.split("/");Uri parent=workspaceUri;boolean valid=true;
                         for(int i=0;i<parts.length-(entry.isDirectory()?0:1);i++){if(parts[i].isEmpty())continue;parent=findOrCreateFolder(parent,parts[i]);if(parent==null){valid=false;break;}}
                         if(valid&&!entry.isDirectory()&&parts.length>0){String name=parts[parts.length-1];if(name.isEmpty())continue;Uri file=DocumentsContract.createDocument(getContentResolver(),parent,mimeForName(name),name);if(file==null)file=findChildDocument(parent,name);
