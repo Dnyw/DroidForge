@@ -1117,6 +1117,14 @@ public class MainActivity extends Activity {
     }
 
     private void renderGitHubList(JSONArray items, String section) throws Exception {
+        if ("Issues".equals(section) || "Pull requests".equals(section)) {
+            final String endpoint = "Issues".equals(section) ? "issues" : "pulls";
+            LinearLayout filters=row();
+            filters.addView(action("All",()->loadGitHubStateFilter(section,"all")),new LinearLayout.LayoutParams(0,-2,1));
+            filters.addView(action("Open",()->loadGitHubStateFilter(section,"open")),new LinearLayout.LayoutParams(0,-2,1));
+            filters.addView(action("Closed",()->loadGitHubStateFilter(section,"closed")),new LinearLayout.LayoutParams(0,-2,1));
+            githubResults.addView(filters);
+        }
         if ("Code".equals(section)) githubResults.addView(action("＋  Create / update repository file",()->commitGitHubFile()));
         else if ("Branches".equals(section)) githubResults.addView(action("＋  Create branch",()->createGitHubBranch()));
         else if ("Issues".equals(section)) githubResults.addView(action("＋  Create issue",()->createGitHubIssue()));
@@ -1207,6 +1215,14 @@ public class MainActivity extends Activity {
             p.bottomMargin = dp(8);
             githubResults.addView(entry, p);
         }
+    }
+
+    private void loadGitHubStateFilter(String section, String state) {
+        if (githubResults == null) return;
+        githubResults.removeAllViews();
+        githubResults.addView(text("Loading "+section.toLowerCase()+" ("+state+")…",14,muted,false));
+        String endpoint="Issues".equals(section)?"issues":"pulls";
+        new GitHubRequestTask(section).execute("https://api.github.com/repos/"+githubRepository+"/"+endpoint+"?state="+state+"&per_page=50");
     }
 
     private void renderGitHubActions(JSONObject payload) throws Exception {
@@ -1626,8 +1642,12 @@ public class MainActivity extends Activity {
                     LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-1,-2);cp.bottomMargin=dp(7);target.addView(comment,cp);
                 }
                 target.addView(action("＋  Add comment",()->promptGitHubComment(number,isPull)));
-                if(isPull) target.addView(action("Open review / merge controls on GitHub ↗",()->openGitHubWeb("https://github.com/"+githubRepository+"/pull/"+number)));
-                else target.addView(action("Manage labels and assignees on GitHub ↗",()->openGitHubWeb("https://github.com/"+githubRepository+"/issues/"+number)));
+                if(isPull) {
+                    target.addView(action("Review, merge or close pull request on GitHub ↗",()->openGitHubWeb("https://github.com/"+githubRepository+"/pull/"+number)));
+                    target.addView(action("View changed files / diff ↗",()->openGitHubWeb("https://github.com/"+githubRepository+"/pull/"+number+"/files")));
+                } else {
+                    target.addView(action("Manage labels, assignees or close/reopen ↗",()->openGitHubWeb("https://github.com/"+githubRepository+"/issues/"+number)));
+                }
             } catch(Exception e){target.addView(text("Could not render details: "+e.getMessage(),13,0xFFB3261E,false));}
         }
     }
