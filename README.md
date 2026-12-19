@@ -122,3 +122,16 @@ These are repository-scoped views. Creating issues, pull requests, branches, and
 - Pull requests also show base/head branches, changed-file count, commits, additions and deletions.
 - Add comments using the GitHub Issues Comments API with the connected token.
 - Review, merge, label, assignee and close/reopen controls link to the corresponding GitHub web page; they are not simulated in-app actions.
+
+
+## DroidForge 1.1.0 — GitHub management batches 6–10
+
+This release groups five GitHub workflow improvements:
+
+- **Repository file manager entry points:** the Code and Dashboard views provide quick access to create or update repository files. The existing commit form writes through the GitHub Contents API and requires a connected token with Contents write permission. Android SAF file-picker upload is not included yet; file content is currently entered in the in-app form.
+- **Git management:** branch listing and branch preview remain available, with a direct create-branch action from the Branches view. Branch deletion, rename and compare/diff are not yet implemented in-app.
+- **Pull request management:** create pull requests from the GitHub tools, inspect PR details and comments, and open GitHub's review, merge, changed-files and close controls. Review/merge itself is handled on github.com.
+- **Issue management:** create issues, inspect details and comments, add comments, and filter the list by All, Open or Closed. Label, assignee and close/reopen management opens the GitHub web page.
+- **GitHub dashboard:** repository overview shows visibility, default branch, description, stars, forks, open issues and watchers, with shortcuts to key sections.
+
+Write operations require a fine-grained GitHub token and matching repository permissions. Public repository browsing remains available without signing in. The current release is version 1.1.0 (versionCode 10).
