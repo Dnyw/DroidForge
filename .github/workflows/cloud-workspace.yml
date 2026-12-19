@@ -1,0 +1,95 @@
+name: DroidForge Cloud Workspace
+
+on:
+  workflow_dispatch:
+    inputs:
+      task:
+        description: "Choose a controlled cloud task"
+        required: true
+        type: choice
+        options:
+          - environment
+          - android-build
+
+permissions:
+  contents: read
+
+jobs:
+  workspace:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout project
+        uses: actions/checkout@v4
+
+      - name: Inspect Ubuntu environment
+        if: inputs.task == 'environment'
+        shell: bash
+        run: |
+          mkdir -p cloud-workspace
+          {
+            echo "DroidForge Cloud Workspace"
+            echo "Generated: $(date -u)"
+            echo "Operating system: $(. /etc/os-release && echo "$PRETTY_NAME")"
+            echo "Kernel: $(uname -a)"
+            echo "Architecture: $(uname -m)"
+            echo "CPU cores: $(nproc)"
+            echo "Memory:"
+            free -h
+            echo "Disk:"
+            df -h .
+            echo "Java:"
+            java -version 2>&1 || true
+            echo "Git:"
+            git --version
+            echo "Gradle wrapper:"
+            if [ -f ./gradlew ]; then ./gradlew --version; else echo "No Gradle wrapper; build task uses Gradle 8.7."; fi
+          } | tee cloud-workspace/environment-report.txt
+
+      - name: Set up JDK 17
+        if: inputs.task == 'android-build'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        if: inputs.task == 'android-build'
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Configure Android SDK
+        if: inputs.task == 'android-build'
+        shell: bash
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager | sort | tail -n 1)"
+          if [ -z "$SDKMANAGER" ]; then echo "sdkmanager not found"; exit 1; fi
+          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
+          echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" --install "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+
+      - name: Build Android debug APK
+        if: inputs.task == 'android-build'
+        run: gradle --no-daemon assembleDebug
+
+      - name: Upload cloud workspace report
+        if: inputs.task == 'environment'
+        uses: actions/upload-artifact@v4
+        with:
+          name: droidforge-cloud-environment
+          path: cloud-workspace/environment-report.txt
+          retention-days: 7
+
+      - name: Upload Android APK
+        if: inputs.task == 'android-build'
+        uses: actions/upload-artifact@v4
+        with:
+          name: droidforge-cloud-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
