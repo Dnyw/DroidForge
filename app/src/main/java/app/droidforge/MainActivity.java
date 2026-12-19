@@ -947,7 +947,7 @@ public class MainActivity extends Activity {
         HorizontalScrollView navScroll = new HorizontalScrollView(this);
         navScroll.setHorizontalScrollBarEnabled(false);
         LinearLayout nav = row();
-        String[] sections = {"Code", "README", "Issues", "Pull requests", "Actions", "Branches", "Commits", "Releases", "Tags", "Activity"};
+        String[] sections = {"Dashboard", "Code", "README", "Issues", "Pull requests", "Actions", "Branches", "Commits", "Releases", "Tags", "Activity"};
         for (String section : sections) {
             TextView tab = text(section, 13, section.equals(githubSection) ? Color.WHITE : ink, true);
             tab.setPadding(dp(13), dp(11), dp(13), dp(11));
@@ -985,7 +985,8 @@ public class MainActivity extends Activity {
         try {
             String encodedRepo = githubRepository.trim();
             if (!encodedRepo.matches("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")) throw new IllegalArgumentException("Invalid repository name");
-            if ("Code".equals(section)) endpoint = "contents";
+            if ("Dashboard".equals(section)) endpoint = "";
+            else if ("Code".equals(section)) endpoint = "contents";
             else if ("README".equals(section)) endpoint = "readme";
             else if ("Releases".equals(section)) endpoint = "releases?per_page=30";
             else if ("Tags".equals(section)) endpoint = "tags?per_page=50";
@@ -1060,13 +1061,31 @@ public class MainActivity extends Activity {
                 return;
             }
             try {
-                if ("Actions".equals(section)) renderGitHubActions(new JSONObject(result));
+                if ("Dashboard".equals(section)) renderGitHubDashboard(new JSONObject(result));
+                else if ("Actions".equals(section)) renderGitHubActions(new JSONObject(result));
                 else if ("README".equals(section)) renderGitHubReadme(new JSONObject(result));
                 else renderGitHubList(new JSONArray(result), section);
             } catch (Exception e) {
                 githubResults.addView(text("Could not read GitHub response: " + e.getMessage(), 13, 0xFFB3261E, false));
             }
         }
+    }
+
+    private void renderGitHubDashboard(JSONObject repo) {
+        githubResults.removeAllViews();
+        LinearLayout hero=column(); hero.setPadding(dp(16),dp(16),dp(16),dp(16)); hero.setBackground(shape(Color.WHITE,18,line));
+        hero.addView(text(repo.optString("full_name",githubRepository),19,ink,true));
+        hero.addView(text((repo.optBoolean("private")?"Private":"Public")+"  ·  Default branch: "+repo.optString("default_branch","—"),12,muted,false));
+        hero.addView(text(repo.optString("description","No repository description."),14,ink,false));
+        githubResults.addView(hero);
+        String[][] stats={{"★ Stars",String.valueOf(repo.optInt("stargazers_count"))},{"⑂ Forks",String.valueOf(repo.optInt("forks_count"))},{"◉ Open issues",String.valueOf(repo.optInt("open_issues_count"))},{"◷ Watchers",String.valueOf(repo.optInt("watchers_count"))}};
+        for(String[] stat:stats){LinearLayout item=row();item.addView(text(stat[0],13,muted,true),new LinearLayout.LayoutParams(0,-2,1));item.addView(text(stat[1],16,ink,true));item.setPadding(dp(14),dp(13),dp(14),dp(13));item.setBackground(shape(Color.WHITE,14,line));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(7);githubResults.addView(item,lp);}
+        githubResults.addView(action("▤  Browse repository files",()->{githubSection="Code";showGitHub();}));
+        githubResults.addView(action("⑂  Manage branches",()->{githubSection="Branches";showGitHub();}));
+        githubResults.addView(action("◉  View issues",()->{githubSection="Issues";showGitHub();}));
+        githubResults.addView(action("⇄  View pull requests",()->{githubSection="Pull requests";showGitHub();}));
+        githubResults.addView(action("☁  View Actions runs",()->{githubSection="Actions";showGitHub();}));
+        githubResults.addView(action("＋  Create or update repository file",()->commitGitHubFile()));
     }
 
     private void renderGitHubReadme(JSONObject payload) {
@@ -1098,6 +1117,10 @@ public class MainActivity extends Activity {
     }
 
     private void renderGitHubList(JSONArray items, String section) throws Exception {
+        if ("Code".equals(section)) githubResults.addView(action("＋  Create / update repository file",()->commitGitHubFile()));
+        else if ("Branches".equals(section)) githubResults.addView(action("＋  Create branch",()->createGitHubBranch()));
+        else if ("Issues".equals(section)) githubResults.addView(action("＋  Create issue",()->createGitHubIssue()));
+        else if ("Pull requests".equals(section)) githubResults.addView(action("⇄  Create pull request",()->createGitHubPullRequest()));
         if (items.length() == 0) {
             githubResults.addView(text("Nothing to show here yet.", 14, muted, false));
             return;
