@@ -938,11 +938,16 @@ public class MainActivity extends Activity {
 
         githubRepoSummary = text("Public repository browser · No sign-in required", 13, muted, false);
         card(githubRepoSummary);
+        LinearLayout quickLinks = row();
+        quickLinks.addView(action("↗  Open GitHub", () -> openGitHubWeb("https://github.com/" + githubRepository)), new LinearLayout.LayoutParams(0, -2, 1));
+        quickLinks.addView(action("＋  New issue", () -> createGitHubIssue()), new LinearLayout.LayoutParams(0, -2, 1));
+        quickLinks.addView(action("⇄  New pull request", () -> createGitHubPullRequest()), new LinearLayout.LayoutParams(0, -2, 1));
+        content.addView(quickLinks);
 
         HorizontalScrollView navScroll = new HorizontalScrollView(this);
         navScroll.setHorizontalScrollBarEnabled(false);
         LinearLayout nav = row();
-        String[] sections = {"Code", "Issues", "Pull requests", "Actions", "Branches", "Commits"};
+        String[] sections = {"Code", "README", "Issues", "Pull requests", "Actions", "Branches", "Commits", "Releases", "Tags", "Activity"};
         for (String section : sections) {
             TextView tab = text(section, 13, section.equals(githubSection) ? Color.WHITE : ink, true);
             tab.setPadding(dp(13), dp(11), dp(13), dp(11));
@@ -981,6 +986,10 @@ public class MainActivity extends Activity {
             String encodedRepo = githubRepository.trim();
             if (!encodedRepo.matches("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")) throw new IllegalArgumentException("Invalid repository name");
             if ("Code".equals(section)) endpoint = "contents";
+            else if ("README".equals(section)) endpoint = "readme";
+            else if ("Releases".equals(section)) endpoint = "releases?per_page=30";
+            else if ("Tags".equals(section)) endpoint = "tags?per_page=50";
+            else if ("Activity".equals(section)) endpoint = "activity?time_period=week&per_page=30";
             else if ("Issues".equals(section)) endpoint = "issues?state=all&per_page=30";
             else if ("Pull requests".equals(section)) endpoint = "pulls?state=all&per_page=30";
             else if ("Actions".equals(section)) endpoint = "actions/runs?per_page=20";
@@ -1052,10 +1061,39 @@ public class MainActivity extends Activity {
             }
             try {
                 if ("Actions".equals(section)) renderGitHubActions(new JSONObject(result));
+                else if ("README".equals(section)) renderGitHubReadme(new JSONObject(result));
                 else renderGitHubList(new JSONArray(result), section);
             } catch (Exception e) {
                 githubResults.addView(text("Could not read GitHub response: " + e.getMessage(), 13, 0xFFB3261E, false));
             }
+        }
+    }
+
+    private void renderGitHubReadme(JSONObject payload) {
+        githubResults.removeAllViews();
+        String name = payload.optString("name", "README");
+        String encoded = payload.optString("content", "");
+        String encoding = payload.optString("encoding", "");
+        if (!"base64".equalsIgnoreCase(encoding) || encoded.isEmpty()) {
+            githubResults.addView(text("README content is unavailable through the API response.", 14, muted, false));
+            githubResults.addView(action("Open README on GitHub ↗", () -> openGitHubWeb("https://github.com/" + githubRepository + "#readme")));
+            return;
+        }
+        try {
+            String markdown = new String(android.util.Base64.decode(encoded, android.util.Base64.DEFAULT), "UTF-8").trim();
+            LinearLayout header = column();
+            header.addView(text(name, 17, ink, true));
+            header.addView(text("Repository documentation · read-only preview", 12, muted, false));
+            card(header);
+            TextView body = text(markdown, 13, ink, false);
+            body.setTypeface(Typeface.MONOSPACE);
+            body.setTextIsSelectable(true);
+            body.setPadding(dp(14), dp(14), dp(14), dp(14));
+            body.setBackground(shape(Color.WHITE, 16, line));
+            githubResults.addView(body, new LinearLayout.LayoutParams(-1, -2));
+            githubResults.addView(action("Open formatted README on GitHub ↗", () -> openGitHubWeb("https://github.com/" + githubRepository + "#readme")));
+        } catch (Exception e) {
+            githubResults.addView(text("Could not decode README: " + e.getMessage(), 13, 0xFFB3261E, false));
         }
     }
 
@@ -1081,13 +1119,40 @@ public class MainActivity extends Activity {
                 entry.addView(open);
             } else if ("Branches".equals(section)) {
                 title = "⑂  " + item.optString("name");
-                detail = "Commit " + item.optJSONObject("commit").optString("sha", "").substring(0, Math.min(7,
-                    item.optJSONObject("commit").optString("sha", "").length()));
+                JSONObject branchCommit = item.optJSONObject("commit");
+                String branchSha = branchCommit == null ? "" : branchCommit.optString("sha", "");
+                detail = "Latest commit " + branchSha.substring(0, Math.min(7, branchSha.length()));
                 entry.addView(action(title, () -> {
                     githubSection = "Code";
                     Toast.makeText(this, "Branch: " + item.optString("name") + " · Read-only preview", Toast.LENGTH_SHORT).show();
                     loadGitHubBranch(item.optString("name"));
                 }));
+            } else if ("Releases".equals(section)) {
+                title = item.optString("name", item.optString("tag_name", "Release"));
+                detail = item.optString("tag_name") + "  ·  " + item.optString("published_at", "Draft or unpublished");
+                String releaseUrl = item.optString("html_url");
+                entry.addView(action("▣  " + title, () -> openGitHubWeb(releaseUrl)));
+                String notes = item.optString("body", "").trim();
+                if (!notes.isEmpty()) {
+                    TextView note = text(notes.length() > 420 ? notes.substring(0, 420) + "…" : notes, 12, muted, false);
+                    note.setMaxLines(5);
+                    entry.addView(note);
+                }
+            } else if ("Tags".equals(section)) {
+                title = "◆  " + item.optString("name");
+                JSONObject tagCommit = item.optJSONObject("commit");
+                String tagSha = tagCommit == null ? "" : tagCommit.optString("sha", "");
+                detail = "Commit " + tagSha.substring(0, Math.min(7, tagSha.length()));
+                String tagName = item.optString("name");
+                entry.addView(action(title, () -> openGitHubWeb("https://github.com/" + githubRepository + "/tree/" + Uri.encode(tagName))));
+            } else if ("Activity".equals(section)) {
+                title = item.optString("type", "Repository activity").replace("Event", " event");
+                JSONObject actor = item.optJSONObject("actor");
+                JSONObject repoObject = item.optJSONObject("repo");
+                detail = (actor == null ? "Someone" : actor.optString("login", "Someone"))
+                    + "  ·  " + item.optString("created_at", "")
+                    + (repoObject == null ? "" : "  ·  " + repoObject.optString("name", ""));
+                entry.addView(action("◷  " + title, () -> openGitHubWeb("https://github.com/" + githubRepository + "/activity")));
             } else if ("Commits".equals(section)) {
                 JSONObject commit = item.optJSONObject("commit");
                 title = commit == null ? "Commit" : commit.optJSONObject("messageObject") == null
@@ -1105,8 +1170,9 @@ public class MainActivity extends Activity {
             }
             if (!"Code".equals(section) && !"Branches".equals(section) && !"Commits".equals(section)) { }
             entry.addView(text(detail, 12, muted, false));
-            entry.setPadding(dp(12), dp(12), dp(12), dp(12));
-            entry.setBackgroundColor(Color.WHITE);
+            entry.setPadding(dp(14), dp(13), dp(14), dp(13));
+            entry.setBackground(shape(Color.WHITE, 17, line));
+            entry.setElevation(dp(1));
             LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
             p.bottomMargin = dp(8);
             githubResults.addView(entry, p);
