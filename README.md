@@ -73,3 +73,12 @@ Please open an issue before proposing major architectural changes. Never commit 
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+
+## Cloud Development Workspace
+
+The Android app can dispatch two fixed tasks to a temporary GitHub Actions Ubuntu runner:
+- **Environment inspection:** reports runner OS, architecture, CPU, memory, disk, Java and Git versions.
+- **Android debug build:** builds the project and uploads the APK as a short-lived artifact.
+
+The app's connected fine-grained GitHub token needs **Actions: read and write** permission for the repository to dispatch workflows. The workflow itself has read-only repository contents permission. This is a task runner, not a persistent interactive Linux desktop or arbitrary shell.
