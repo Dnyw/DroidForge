@@ -14,6 +14,7 @@ import android.provider.DocumentsContract;
 import android.database.Cursor;
 import android.graphics.Typeface;
 import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.text.Spannable;
@@ -89,70 +90,119 @@ public class MainActivity extends Activity {
         return b;
     }
 
+    private android.graphics.drawable.GradientDrawable shape(int color, int radius, int strokeColor) {
+        android.graphics.drawable.GradientDrawable d = new android.graphics.drawable.GradientDrawable();
+        d.setColor(color); d.setCornerRadius(dp(radius));
+        if (strokeColor != 0) d.setStroke(dp(1), strokeColor);
+        return d;
+    }
+
     private void base(String title, String subtitle) {
-        editor = null;
-        editorStatus = null;
-        editorFileState = null;
-        wrapControl = null;
-        root = column(); root.setBackgroundColor(bg);
-        root.setPadding(dp(20), dp(18), dp(20), dp(12));
+        editor = null; editorStatus = null; editorFileState = null; wrapControl = null;
+        root = column(); root.setBackgroundColor(0xFFF1F4F9);
+        root.setPadding(dp(18), dp(14), dp(18), dp(8));
         LinearLayout top = row();
-        TextView brand = text("◆  DroidForge", 20, ink, true);
+        TextView brand = text("◆  DroidForge", 19, 0xFF17263D, true);
         top.addView(brand, new LinearLayout.LayoutParams(0, -2, 1));
-        TextView status = text("● READY", 11, 0xFF16865B, true);
-        top.addView(status);
-        root.addView(top);
-        TextView heading = text(title, 27, ink, true);
-        LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(-1, -2); hp.topMargin = dp(28);
+        TextView status = text("● ONLINE", 10, 0xFF16865B, true);
+        status.setPadding(dp(11), dp(7), dp(11), dp(7));
+        status.setBackground(shape(0xFFE3F5EC, 30, 0));
+        top.addView(status); root.addView(top);
+        TextView heading = text(title, 25, 0xFF18283D, true);
+        LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(-1, -2); hp.topMargin = dp(20);
         root.addView(heading, hp);
-        TextView sub = text(subtitle, 14, muted, false);
-        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, -2); sp.topMargin = dp(5);
+        TextView sub = text(subtitle, 13, 0xFF718096, false);
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, -2); sp.topMargin = dp(4);
         root.addView(sub, sp);
-        ScrollView scroll = new ScrollView(this);
-        content = column(); content.setPadding(0, dp(20), 0, dp(24));
-        scroll.addView(content);
+        ScrollView scroll = new ScrollView(this); scroll.setFillViewport(false);
+        content = column(); content.setPadding(0, dp(17), 0, dp(20)); scroll.addView(content);
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
-        setContentView(root);
+        LinearLayout nav = row(); nav.setGravity(Gravity.CENTER);
+        nav.setPadding(dp(5), dp(7), dp(5), dp(7)); nav.setBackground(shape(Color.WHITE, 24, 0xFFE7ECF3));
+        String[] labels = {"⌂\\nHome", "▤\\nFiles", "◉\\nGitHub", "☁\\nCloud"};
+        Runnable[] jobs = {
+            () -> showHome(),
+            () -> { if (workspaceUri == null) pickFolder(); else showExplorer(); },
+            () -> showGitHub(),
+            () -> showCloudWorkspace()
+        };
+        for (int i=0;i<labels.length;i++) {
+            final int index=i;
+            TextView item=text(labels[i],10, title.equals("Home") && i==0 || title.equals("GitHub") && i==2 || title.equals("Cloud Workspace") && i==3 || title.equals("File Explorer") && i==1 ? 0xFF1769D2 : 0xFF7C8797,true);
+            item.setGravity(Gravity.CENTER); item.setPadding(dp(4),dp(5),dp(4),dp(5));
+            nav.addView(item,new LinearLayout.LayoutParams(0,-2,1));
+            item.setOnClickListener(v -> jobs[index].run());
+        }
+        LinearLayout.LayoutParams np=new LinearLayout.LayoutParams(-1,-2); np.topMargin=dp(7);
+        root.addView(nav,np); setContentView(root);
     }
 
     private void card(View child) {
-        LinearLayout wrap = column(); wrap.setPadding(dp(16), dp(15), dp(16), dp(15));
-        wrap.setBackgroundColor(Color.WHITE);
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2); p.bottomMargin = dp(12);
+        LinearLayout wrap = column(); wrap.setPadding(dp(15), dp(14), dp(15), dp(14));
+        wrap.setBackground(shape(Color.WHITE, 22, 0xFFE7ECF3)); wrap.setElevation(dp(1));
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2); p.bottomMargin = dp(11);
         wrap.addView(child); content.addView(wrap, p);
     }
 
     private TextView action(String label, Runnable run) {
-        TextView v = text(label, 15, blue, true);
-        v.setPadding(0, dp(12), 0, dp(7)); v.setOnClickListener(w -> run.run()); return v;
+        TextView v = text(label, 14, 0xFF2166C9, true);
+        v.setGravity(Gravity.CENTER_VERTICAL); v.setPadding(dp(12), dp(13), dp(12), dp(13));
+        v.setBackground(shape(0xFFF4F7FC, 14, 0xFFE9EEF5));
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2); p.topMargin=dp(6);
+        v.setOnClickListener(w -> run.run()); return v;
     }
 
     private void showHome() {
-        base("Build something great.", "Your pocket-sized development workspace.");
-        LinearLayout welcome = column();
-        welcome.addView(text("Welcome to your workspace", 18, ink, true));
-        welcome.addView(text("Keep your project files on your phone. Open a folder to start exploring and editing.", 14, muted, false));
-        welcome.addView(action("＋  Open project folder", () -> pickFolder()));
-        card(welcome);
-
-        LinearLayout tools = column();
-        tools.addView(text("YOUR WORKSPACE", 12, muted, true));
-        tools.addView(action("▤  File Explorer", () -> {
-            if (workspaceUri == null) pickFolder(); else showExplorer();
-        }));
-        tools.addView(action("⌘  Code Editor", () -> {
-            if (workspaceUri == null) pickFolder(); else showExplorer();
-        }));
-        tools.addView(action("◉  GitHub", () -> showGitHub()));
-        tools.addView(action("☁  Cloud Workspace", () -> showCloudWorkspace()));
-        card(tools);
-
-        LinearLayout info = column();
-        info.addView(text("Designed for Android", 16, ink, true));
-        info.addView(text("Local-first • Your files stay in your chosen folder • Cloud builds come later", 13, muted, false));
-        card(info);
-        TextView footer = text("DroidForge 0.3.0  ·  Android development workspace", 11, muted, false);
-        footer.setGravity(Gravity.CENTER); root.addView(footer);
+        base("Home", "Your development workspace, ready to build.");
+        LinearLayout hero=column(); hero.setPadding(dp(18),dp(18),dp(18),dp(18));
+        android.graphics.drawable.GradientDrawable heroBg=new android.graphics.drawable.GradientDrawable(
+            android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
+            new int[]{0xFF1557B8,0xFF4D91E8});
+        heroBg.setCornerRadius(dp(24)); hero.setBackground(heroBg); hero.setElevation(dp(2));
+        hero.addView(text("DROIDFORGE WORKSPACE",11,0xFFD9E9FF,true));
+        TextView heroTitle=text("Build from your pocket.",22,Color.WHITE,true);
+        LinearLayout.LayoutParams htp=new LinearLayout.LayoutParams(-1,-2); htp.topMargin=dp(10); hero.addView(heroTitle,htp);
+        TextView heroDesc=text("Code, manage files, connect GitHub and run cloud builds — all from Android.",13,0xFFE8F2FF,false);
+        LinearLayout.LayoutParams hdp=new LinearLayout.LayoutParams(-1,-2); hdp.topMargin=dp(5); hero.addView(heroDesc,hdp);
+        TextView open=text(workspaceUri==null?"＋  Choose project folder":"✓  Project folder connected",14,Color.WHITE,true);
+        open.setGravity(Gravity.CENTER); open.setPadding(dp(14),dp(12),dp(14),dp(12));
+        open.setBackground(shape(0xFF174A98,14,0));
+        LinearLayout.LayoutParams op=new LinearLayout.LayoutParams(-1,-2); op.topMargin=dp(16); hero.addView(open,op);
+        open.setOnClickListener(v -> pickFolder()); content.addView(hero);
+        LinearLayout section=column(); section.addView(text("YOUR WORKSPACE",12,0xFF748197,true));
+        LinearLayout.LayoutParams secp=new LinearLayout.LayoutParams(-1,-2); secp.topMargin=dp(18); content.addView(section,secp);
+        LinearLayout grid=new LinearLayout(this); grid.setOrientation(LinearLayout.HORIZONTAL);
+        String[][] tiles={{"▤","File Explorer","Browse and manage files"},{"⌘","Code Editor","Edit project source"},{"◉","GitHub","Repositories and Actions"},{"☁","Cloud Workspace","Ubuntu tasks and APK builds"}};
+        Runnable[] tasks={
+            () -> {if(workspaceUri==null)pickFolder();else showExplorer();},
+            () -> {if(workspaceUri==null)pickFolder();else showExplorer();},
+            () -> showGitHub(),
+            () -> showCloudWorkspace()
+        };
+        for(int i=0;i<tiles.length;i+=2){
+            LinearLayout col=column(); col.setPadding(0,0,dp(5),0);
+            for(int j=i;j<i+2;j++){
+                final int index=j; LinearLayout tile=column(); tile.setPadding(dp(13),dp(13),dp(10),dp(13));
+                tile.setBackground(shape(Color.WHITE,19,0xFFE6ECF4)); tile.setElevation(dp(1));
+                tile.addView(text(tiles[j][0],22,0xFF1769D2,true));
+                TextView name=text(tiles[j][1],14,0xFF1D2A3D,true);
+                LinearLayout.LayoutParams nmp=new LinearLayout.LayoutParams(-1,-2); nmp.topMargin=dp(9); tile.addView(name,nmp);
+                tile.addView(text(tiles[j][2],11,0xFF788598,false));
+                LinearLayout.LayoutParams tp=new LinearLayout.LayoutParams(-1,dp(116)); tp.bottomMargin=dp(9);
+                col.addView(tile,tp); tile.setOnClickListener(v -> tasks[index].run());
+            }
+            grid.addView(col,new LinearLayout.LayoutParams(0,-2,1));
+        }
+        content.addView(grid);
+        LinearLayout quick=column(); quick.addView(text("QUICK ACTIONS",12,0xFF748197,true));
+        quick.addView(action("＋  Create or open a project folder",()->pickFolder()));
+        quick.addView(action("↻  Refresh GitHub repository",()->showGitHub()));
+        quick.addView(action("▶  Start Android cloud build",()->showCloudWorkspace()));
+        LinearLayout.LayoutParams qp=new LinearLayout.LayoutParams(-1,-2); qp.topMargin=dp(8); content.addView(quick,qp);
+        LinearLayout note=column(); note.addView(text("Made for Android",15,0xFF1D2A3D,true));
+        note.addView(text("Your files stay in the folder you choose. Cloud tasks run on temporary GitHub Actions runners; completed artifacts can be downloaded from Actions.",12,0xFF788598,false));
+        LinearLayout.LayoutParams np=new LinearLayout.LayoutParams(-1,-2); np.topMargin=dp(16);
+        card(note);
     }
 
     private void pickFolder() {
