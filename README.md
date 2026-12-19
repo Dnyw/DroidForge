@@ -189,3 +189,15 @@ The release is **3.0.0 (versionCode 12)**. The package remains `app.droidforge`;
 - View ahead/behind counts, commits, changed files and patch excerpts in a mobile-friendly layout.
 - Diff previews are bounded by line count and line length to reduce memory and UI pressure on Android devices.
 - Full review, merge, and advanced staging operations remain available through GitHub web where not implemented natively.
+
+
+## DroidForge 3.3.0 · Batches 36–40
+- **UI system refresh:** consistent page header, settings shortcut, card spacing, typography, touch targets and selected bottom navigation.
+- **Home dashboard:** simplified workspace cards and live local status indicators.
+- **Testing & Quality Center:** one-tap dispatch for unit tests, Android build, lint, dependency report and project audit through GitHub Actions.
+- **Debug Center:** deterministic source-health checks for TODO/FIXME markers, trailing whitespace, long lines and tab indentation, plus app diagnostics.
+- **Coding Assistant refresh:** clearer offline capability boundaries and direct source-health integration. This is not generative AI.
+- **Workspace Center:** consolidated project, editor, GitHub, model-reference and cloud-build shortcuts.
+- **Theme:** shared app theme and system bar styling for a more consistent Android experience.
+
+Cloud Actions jobs are temporary. Model Library still stores a GGUF document reference; it does not load or execute the model.

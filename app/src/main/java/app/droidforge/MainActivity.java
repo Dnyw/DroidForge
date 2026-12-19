@@ -106,111 +106,166 @@ public class MainActivity extends Activity {
 
     private void base(String title, String subtitle) {
         editor = null; editorStatus = null; editorFileState = null; wrapControl = null;
-        root = column(); root.setBackgroundColor(0xFFF1F4F9);
-        root.setPadding(dp(18), dp(14), dp(18), dp(8));
+        root = column();
+        root.setBackgroundColor(0xFFF4F6FA);
+        root.setPadding(dp(16), dp(12), dp(16), dp(8));
+
         LinearLayout top = row();
-        TextView brand = text("◆  DroidForge", 19, 0xFF17263D, true);
-        top.addView(brand, new LinearLayout.LayoutParams(0, -2, 1));
-        TextView status = text("● ONLINE", 10, 0xFF16865B, true);
-        status.setPadding(dp(11), dp(7), dp(11), dp(7));
-        status.setBackground(shape(0xFFE3F5EC, 30, 0));
-        top.addView(status); root.addView(top);
-        TextView heading = text(title, 25, 0xFF18283D, true);
-        LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(-1, -2); hp.topMargin = dp(20);
+        LinearLayout brandGroup = row();
+        TextView mark = text("D", 17, Color.WHITE, true);
+        mark.setGravity(Gravity.CENTER);
+        mark.setBackground(shape(0xFF245EDB, 12, 0));
+        mark.setPadding(dp(9), dp(7), dp(9), dp(7));
+        brandGroup.addView(mark);
+        LinearLayout brandText = column();
+        TextView brand = text("DroidForge", 17, 0xFF17263D, true);
+        TextView caption = text("ANDROID DEVELOPMENT STUDIO", 8, 0xFF8490A2, true);
+        brandText.addView(brand); brandText.addView(caption);
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-2, -2); bp.leftMargin = dp(9);
+        brandGroup.addView(brandText, bp);
+        top.addView(brandGroup, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView settings = text("⚙", 20, 0xFF53647A, true);
+        settings.setGravity(Gravity.CENTER);
+        settings.setBackground(shape(Color.WHITE, 14, 0xFFE4E9F1));
+        settings.setPadding(dp(11), dp(8), dp(11), dp(8));
+        settings.setOnClickListener(v -> showSettingsCenter());
+        top.addView(settings);
+        root.addView(top);
+
+        TextView heading = text(title, 23, 0xFF17263D, true);
+        LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(-1, -2); hp.topMargin = dp(18);
         root.addView(heading, hp);
-        TextView sub = text(subtitle, 13, 0xFF718096, false);
+        TextView sub = text(subtitle, 12, 0xFF758399, false);
+        sub.setLineSpacing(dp(2), 1f);
         LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, -2); sp.topMargin = dp(4);
         root.addView(sub, sp);
-        ScrollView scroll = new ScrollView(this); scroll.setFillViewport(false);
-        content = column(); content.setPadding(0, dp(17), 0, dp(20)); scroll.addView(content);
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(false);
+        scroll.setClipToPadding(false);
+        content = column(); content.setPadding(0, dp(16), 0, dp(22)); scroll.addView(content);
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
-        LinearLayout nav = row(); nav.setGravity(Gravity.CENTER);
-        nav.setPadding(dp(5), dp(7), dp(5), dp(7)); nav.setBackground(shape(Color.WHITE, 24, 0xFFE7ECF3));
-        String[] labels = {"⌂\nHome", "▤\nFiles", "◉\nGitHub", "☁\nCloud"};
+
+        LinearLayout nav = row();
+        nav.setGravity(Gravity.CENTER);
+        nav.setPadding(dp(5), dp(6), dp(5), dp(6));
+        nav.setBackground(shape(Color.WHITE, 19, 0xFFE2E8F0));
+        String[] labels = {"⌂  Home", "▤  Files", "◉  GitHub", "☁  Cloud"};
         Runnable[] jobs = {
             () -> showHome(),
             () -> { if (workspaceUri == null) pickFolder(); else showExplorer(); },
             () -> showGitHub(),
             () -> showCloudWorkspace()
         };
+        int selected = title.equals("Home") ? 0 :
+            (title.contains("Explorer") || title.contains("Editor") ? 1 :
+            (title.contains("GitHub") || title.contains("Repository") ? 2 :
+            (title.contains("Cloud") ? 3 : -1)));
         for (int i=0;i<labels.length;i++) {
             final int index=i;
-            TextView item=text(labels[i],10, title.equals("Home") && i==0 || title.equals("GitHub") && i==2 || title.equals("Cloud Workspace") && i==3 || title.equals("File Explorer") && i==1 ? 0xFF1769D2 : 0xFF7C8797,true);
-            item.setGravity(Gravity.CENTER); item.setPadding(dp(4),dp(5),dp(4),dp(5));
-            nav.addView(item,new LinearLayout.LayoutParams(0,-2,1));
+            boolean active = selected == i;
+            TextView item = text(labels[i], 10, active ? 0xFF1D58C8 : 0xFF718096, true);
+            item.setGravity(Gravity.CENTER);
+            item.setPadding(dp(5), dp(11), dp(5), dp(11));
+            if (active) item.setBackground(shape(0xFFEAF1FF, 13, 0));
+            nav.addView(item, new LinearLayout.LayoutParams(0, -2, 1));
             item.setOnClickListener(v -> jobs[index].run());
         }
-        LinearLayout.LayoutParams np=new LinearLayout.LayoutParams(-1,-2); np.topMargin=dp(7);
-        root.addView(nav,np); setContentView(root);
+        LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(-1, -2); np.topMargin = dp(8);
+        root.addView(nav, np);
+        setContentView(root);
     }
 
     private void card(View child) {
-        LinearLayout wrap = column(); wrap.setPadding(dp(15), dp(14), dp(15), dp(14));
-        wrap.setBackground(shape(Color.WHITE, 22, 0xFFE7ECF3)); wrap.setElevation(dp(1));
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2); p.bottomMargin = dp(11);
-        wrap.addView(child); content.addView(wrap, p);
+        LinearLayout wrap = column();
+        wrap.setPadding(dp(15), dp(14), dp(15), dp(14));
+        wrap.setBackground(shape(Color.WHITE, 18, 0xFFE5EAF1));
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
+        p.bottomMargin = dp(10);
+        wrap.addView(child);
+        content.addView(wrap, p);
     }
 
     private TextView action(String label, Runnable run) {
-        TextView v = text(label, 14, 0xFF2166C9, true);
-        v.setGravity(Gravity.CENTER_VERTICAL); v.setPadding(dp(12), dp(13), dp(12), dp(13));
-        v.setBackground(shape(0xFFF4F7FC, 14, 0xFFE9EEF5));
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2); p.topMargin=dp(6);
-        v.setOnClickListener(w -> run.run()); return v;
+        TextView v = text(label, 13, 0xFF2059BD, true);
+        v.setGravity(Gravity.CENTER_VERTICAL);
+        v.setMinHeight(dp(46));
+        v.setPadding(dp(13), dp(11), dp(13), dp(11));
+        v.setBackground(shape(0xFFF1F5FC, 12, 0xFFE5EBF4));
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
+        p.topMargin = dp(7);
+        v.setOnClickListener(w -> run.run());
+        return v;
     }
 
     private void showHome() {
-        base("Home", "Your development workspace, ready to build.");
-        LinearLayout hero=column(); hero.setPadding(dp(18),dp(18),dp(18),dp(18));
-        android.graphics.drawable.GradientDrawable heroBg=new android.graphics.drawable.GradientDrawable(
+        base("Home", "Your pocket development environment.");
+        LinearLayout hero = column();
+        hero.setPadding(dp(18), dp(18), dp(18), dp(18));
+        android.graphics.drawable.GradientDrawable heroBg = new android.graphics.drawable.GradientDrawable(
             android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
-            new int[]{0xFF1557B8,0xFF4D91E8});
-        heroBg.setCornerRadius(dp(24)); hero.setBackground(heroBg); hero.setElevation(dp(2));
-        hero.addView(text("DROIDFORGE WORKSPACE",11,0xFFD9E9FF,true));
-        TextView heroTitle=text("Build from your pocket.",22,Color.WHITE,true);
-        LinearLayout.LayoutParams htp=new LinearLayout.LayoutParams(-1,-2); htp.topMargin=dp(10); hero.addView(heroTitle,htp);
-        TextView heroDesc=text("Code, manage files, connect GitHub and run cloud builds — all from Android.",13,0xFFE8F2FF,false);
-        LinearLayout.LayoutParams hdp=new LinearLayout.LayoutParams(-1,-2); hdp.topMargin=dp(5); hero.addView(heroDesc,hdp);
-        TextView open=text(workspaceUri==null?"＋  Choose project folder":"✓  Project folder connected",14,Color.WHITE,true);
-        open.setGravity(Gravity.CENTER); open.setPadding(dp(14),dp(12),dp(14),dp(12));
-        open.setBackground(shape(0xFF174A98,14,0));
-        LinearLayout.LayoutParams op=new LinearLayout.LayoutParams(-1,-2); op.topMargin=dp(16); hero.addView(open,op);
-        open.setOnClickListener(v -> pickFolder()); content.addView(hero);
-        LinearLayout section=column(); section.addView(text("YOUR WORKSPACE",12,0xFF748197,true));
-        LinearLayout.LayoutParams secp=new LinearLayout.LayoutParams(-1,-2); secp.topMargin=dp(18); content.addView(section,secp);
-        LinearLayout grid=new LinearLayout(this); grid.setOrientation(LinearLayout.HORIZONTAL);
-        String[][] tiles={{"▤","File Explorer","Browse and manage files"},{"⌘","Code Editor","Edit project source"},{"◉","GitHub","Repositories and Actions"},{"☁","Cloud Workspace","Ubuntu tasks and APK builds"}};
-        Runnable[] tasks={
-            () -> {if(workspaceUri==null)pickFolder();else showExplorer();},
-            () -> {if(workspaceUri==null)pickFolder();else showExplorer();},
-            () -> showGitHub(),
-            () -> showCloudWorkspace()
+            new int[]{0xFF174AAB, 0xFF3979E5});
+        heroBg.setCornerRadius(dp(20)); hero.setBackground(heroBg);
+        hero.addView(text("DROIDFORGE WORKSPACE", 10, 0xFFD9E8FF, true));
+        TextView headline = text("Build from your pocket.", 22, Color.WHITE, true);
+        LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(-1, -2); hp.topMargin = dp(9);
+        hero.addView(headline, hp);
+        TextView desc = text("Code, explore repositories and run cloud builds from Android.", 12, 0xFFEAF2FF, false);
+        desc.setLineSpacing(dp(2), 1f);
+        LinearLayout.LayoutParams dp0 = new LinearLayout.LayoutParams(-1, -2); dp0.topMargin = dp(5);
+        hero.addView(desc, dp0);
+        TextView open = text(workspaceUri == null ? "＋  Select project folder" : "✓  Project folder connected", 13, Color.WHITE, true);
+        open.setGravity(Gravity.CENTER); open.setPadding(dp(13), dp(12), dp(13), dp(12));
+        open.setBackground(shape(0xFF123D91, 12, 0));
+        LinearLayout.LayoutParams op = new LinearLayout.LayoutParams(-1, -2); op.topMargin = dp(15);
+        hero.addView(open, op); open.setOnClickListener(v -> pickFolder());
+        card(hero);
+
+        TextView label = text("WORKSPACE TOOLS", 11, 0xFF718096, true);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.topMargin = dp(8);
+        content.addView(label, lp);
+        String[][] tiles = {
+            {"▤", "File Explorer", "Browse project files"},
+            {"⌘", "Code Editor", "Edit source files"},
+            {"◉", "GitHub", "Repositories and pull requests"},
+            {"☁", "Cloud Workspace", "Build and test on Actions"}
         };
-        for(int i=0;i<tiles.length;i+=2){
-            LinearLayout col=column(); col.setPadding(0,0,dp(5),0);
-            for(int j=i;j<i+2;j++){
-                final int index=j; LinearLayout tile=column(); tile.setPadding(dp(13),dp(13),dp(10),dp(13));
-                tile.setBackground(shape(Color.WHITE,19,0xFFE6ECF4)); tile.setElevation(dp(1));
-                tile.addView(text(tiles[j][0],22,0xFF1769D2,true));
-                TextView name=text(tiles[j][1],14,0xFF1D2A3D,true);
-                LinearLayout.LayoutParams nmp=new LinearLayout.LayoutParams(-1,-2); nmp.topMargin=dp(9); tile.addView(name,nmp);
-                tile.addView(text(tiles[j][2],11,0xFF788598,false));
-                LinearLayout.LayoutParams tp=new LinearLayout.LayoutParams(-1,dp(116)); tp.bottomMargin=dp(9);
-                col.addView(tile,tp); tile.setOnClickListener(v -> tasks[index].run());
+        Runnable[] tasks = {
+            () -> { if (workspaceUri == null) pickFolder(); else showExplorer(); },
+            () -> { if (workspaceUri == null) pickFolder(); else showExplorer(); },
+            () -> showGitHub(), () -> showCloudWorkspace()
+        };
+        for (int i=0;i<tiles.length;i+=2) {
+            LinearLayout pair = row();
+            for (int j=i;j<i+2;j++) {
+                final int index=j;
+                LinearLayout tile = column(); tile.setPadding(dp(13), dp(13), dp(12), dp(13));
+                tile.setBackground(shape(Color.WHITE, 16, 0xFFE4EAF2));
+                tile.addView(text(tiles[j][0], 20, 0xFF2864CF, true));
+                TextView name = text(tiles[j][1], 13, 0xFF1C2B40, true);
+                LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(-1, -2); np.topMargin = dp(7);
+                tile.addView(name, np);
+                TextView detail = text(tiles[j][2], 10, 0xFF78869A, false);
+                tile.addView(detail);
+                LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(0, dp(112), 1);
+                tp.setMargins(0, dp(5), dp(5), dp(5));
+                pair.addView(tile, tp); tile.setOnClickListener(v -> tasks[index].run());
             }
-            grid.addView(col,new LinearLayout.LayoutParams(0,-2,1));
+            content.addView(pair);
         }
-        content.addView(grid);
-        LinearLayout quick=column(); quick.addView(text("QUICK ACTIONS",12,0xFF748197,true));
-        quick.addView(action("＋  Create or open a project folder",()->pickFolder()));
-        quick.addView(action("↻  Refresh GitHub repository",()->showGitHub()));
-        quick.addView(action("▶  Start Android cloud build",()->showCloudWorkspace()));
-        LinearLayout.LayoutParams qp=new LinearLayout.LayoutParams(-1,-2); qp.topMargin=dp(8); content.addView(quick,qp);
-        LinearLayout note=column(); note.addView(text("Made for Android",15,0xFF1D2A3D,true));
-        note.addView(text("Your files stay in the folder you choose. Cloud tasks run on temporary GitHub Actions runners; completed artifacts can be downloaded from Actions.",12,0xFF788598,false));
-        LinearLayout.LayoutParams np=new LinearLayout.LayoutParams(-1,-2); np.topMargin=dp(16);
-        card(note);
-        content.addView(action("⚙  Developer Studio · Batches 11–20", () -> showDeveloperStudio()));
+
+        LinearLayout status = column();
+        status.addView(text("CURRENT STATUS", 11, 0xFF718096, true));
+        status.addView(text("Project folder  ·  " + (workspaceUri == null ? "Not selected" : "Connected"), 12, ink, false));
+        status.addView(text("GitHub account  ·  " + (getGitHubToken() == null ? "Not connected" : "Token stored securely"), 12, ink, false));
+        status.addView(text("Local GGUF  ·  " + (selectedModelUri == null ? "Not selected" : "Reference saved"), 12, ink, false));
+        card(status);
+
+        content.addView(action("▦  Open Developer Studio", () -> showDeveloperStudio()));
+        content.addView(action("✓  Testing & Quality Center", () -> showTestingCenter()));
+        content.addView(action("⌘  Workspace Command Center", () -> showWorkspaceCenter()));
+        TextView foot = text("Cloud builds run on temporary GitHub Actions runners. Download artifacts from completed runs to keep build outputs.", 10, 0xFF8290A3, false);
+        foot.setPadding(dp(3), dp(8), dp(3), dp(4)); content.addView(foot);
     }
 
     private void pickFolder() {
@@ -1965,53 +2020,43 @@ public class MainActivity extends Activity {
     }
 
     private void showDeveloperStudio() {
-        base("Developer Studio", "DroidForge 2.0 · feature batches 11–20.");
-        String[][] names = {
-            {"11 · Advanced Code Editor","Indent, unindent, duplicate line, select all, find/replace, snippets and line navigation."},
-            {"12 · Project Explorer","Browse SAF project files, recursively search names and open source files."},
-            {"13 · Local Terminal","Safe built-in console: help, pwd, ls, find and info; not an unrestricted shell."},
-            {"14 · Build System","Run predefined Gradle build, test, lint and dependency tasks on Actions."},
-            {"15 · Debugging","Read DroidForge's own diagnostic log; other apps' Logcat is restricted."},
-            {"16 · Cloud Workspace","Dispatch temporary Ubuntu tasks and inspect Actions history."},
-            {"17 · Remote Development","Use GitHub repository browser, branches, commits, issues and pull requests."},
-            {"18 · Build Automation","Save and rerun a preferred cloud task profile."},
-            {"19 · Dev Templates","Create Java, Python, Node.js or Android Gradle starter files."},
-            {"20 · Coding Assistant","Offline rule-based code helper; not a generative AI model yet."}
+        base("Developer Studio", "A clear index of DroidForge development tools.");
+        String[][] groups = {
+            {"PROJECT & CODE", "Explore files, edit source, search a project and use the safe local command console.", "Open Project Explorer", "project"},
+            {"BUILD & QUALITY", "Run Android builds, unit tests, lint checks and inspect cloud workflow results.", "Open Testing Center", "test"},
+            {"GITHUB & CLOUD", "Browse repositories, branches, commits, issues, pull requests and Actions.", "Open GitHub", "github"},
+            {"DEBUG & INSPECT", "Review DroidForge diagnostics and run bounded source-health checks.", "Open Debug Center", "debug"},
+            {"AUTOMATION", "Save build profiles, create templates and restore validated workspace backups.", "Open Build Automation", "automation"},
+            {"LOCAL ASSISTANT", "Inspect active source context with offline rules. A generative model runtime is not bundled.", "Open Coding Assistant", "assistant"},
+            {"PROJECT AGENT", "Inventory files and detect TODO/FIXME markers with local static heuristics.", "Open Project Agent", "agent"},
+            {"MODEL LIBRARY", "Keep a SAF reference to a GGUF file. Model inference is not available yet.", "Open Model Library", "model"},
+            {"SECURITY & SETTINGS", "Review storage boundaries, preferences, built-in modules and integrations.", "Open Settings", "settings"},
+            {"WORKSPACE", "Quick overview of project, repository and build entry points.", "Open Command Center", "workspace"}
         };
         Runnable[] jobs = {
-            () -> {if(workspaceUri==null)pickFolder();else showExplorer();},
-            () -> {if(workspaceUri==null)pickFolder();else promptProjectSearch();},
-            () -> showLocalTerminal(), () -> showBuildSystem(), () -> showDiagnostics(),
-            () -> showCloudWorkspace(), () -> showGitHub(), () -> showBuildAutomation(),
-            () -> showProjectTemplates(), () -> showCodingAssistant()
+            () -> { if (workspaceUri == null) pickFolder(); else showExplorer(); },
+            () -> showTestingCenter(), () -> showGitHub(), () -> showDebugCenter(),
+            () -> showBuildAutomation(), () -> showCodingAssistant(), () -> showProjectAgent(),
+            () -> showModelLibrary(), () -> showSettingsCenter(), () -> showWorkspaceCenter()
         };
-        for(int i=0;i<names.length;i++){final int n=i;LinearLayout item=column();item.addView(text(names[i][0],15,ink,true));item.addView(text(names[i][1],12,muted,false));item.addView(action("Open  →",jobs[i]));card(item);}
-        content.addView(action("⌂  Home",()->showHome()));
-        content.addView(text("DROIDFORGE 3.0 · BATCHES 21–30",12,blue,true));
-        LinearLayout editorPro = column();
-        editorPro.addView(text("32–33 · CODE EDITOR PRO",15,ink,true));
-        editorPro.addView(text("Bracket matching, line comments, trailing-whitespace cleanup and line movement.",12,muted,false));
-        editorPro.addView(action("Open Code Editor Pro",()->{if(workspaceUri==null)pickFolder();else showExplorer();}));
-        card(editorPro);
-        String[][] next = {
-            {"21 · AI Project Agent","Analyze project files, language mix, TODO markers and source inventory."},
-            {"22 · Local AI Model Library","Import and keep a SAF reference to a GGUF model; inference runtime is not bundled yet."},
-            {"23 · Settings Center","Persist editor font, wrapping and workspace preferences."},
-            {"24 · Plugin Manager","Enable or disable built-in capability switches; third-party code is not executed."},
-            {"25 · Workspace Experience","Quick access to the refreshed project control center and editor preferences."},
-            {"26 · Advanced Templates","Create README, .gitignore, HTML, Python package and Node project starters."},
-            {"27 · Backup & Restore","Create a ZIP snapshot of the selected workspace and restore a validated ZIP."},
-            {"28 · Security Center","Review token storage, model permissions, app identity and safe capability boundaries."},
-            {"29 · Performance Center","Tune editor font/wrapping and inspect workspace size and open-document counts."},
-            {"30 · Integration Center","Check GitHub, local workspace, model library and cloud workflow entry points."}
-        };
-        Runnable[] nextJobs = {
-            () -> showProjectAgent(), () -> showModelLibrary(), () -> showSettingsCenter(),
-            () -> showPluginManager(), () -> showSettingsCenter(), () -> showAdvancedTemplates(),
-            () -> showBackupRestore(), () -> showSecurityCenter(), () -> showPerformanceCenter(),
-            () -> showIntegrationCenter()
-        };
-        for(int i=0;i<next.length;i++){final int n=i;LinearLayout item=column();item.addView(text(next[i][0],15,ink,true));item.addView(text(next[i][1],12,muted,false));item.addView(action("Open  →",nextJobs[i]));card(item);}
+        for (int i=0;i<groups.length;i++) {
+            final int index=i;
+            LinearLayout item=column();
+            item.addView(text(groups[i][0], 10, 0xFF718096, true));
+            TextView description=text(groups[i][1], 12, 0xFF26364B, false);
+            description.setLineSpacing(dp(2),1f);
+            LinearLayout.LayoutParams d=new LinearLayout.LayoutParams(-1,-2);d.topMargin=dp(5);item.addView(description,d);
+            item.addView(action(groups[i][2]+"  →",jobs[index]));
+            card(item);
+        }
+        content.addView(text("Advanced modules", 15, ink, true));
+        content.addView(action("Code Editor Pro", () -> { if(workspaceUri==null)pickFolder();else showExplorer(); }));
+        content.addView(action("Advanced Project Templates", () -> showAdvancedTemplates()));
+        content.addView(action("Backup & Restore", () -> showBackupRestore()));
+        content.addView(action("Plugin Manager", () -> showPluginManager()));
+        content.addView(action("Security Center", () -> showSecurityCenter()));
+        content.addView(action("Performance Center", () -> showPerformanceCenter()));
+        content.addView(action("Integration Center", () -> showIntegrationCenter()));
         recordDiagnostic("Developer Studio opened");
     }
 
@@ -2160,25 +2205,102 @@ public class MainActivity extends Activity {
     }
 
     private void showCodingAssistant() {
-        base("Coding Assistant","Offline starter helper · rule-based, not generative AI.");
-        content.addView(text("This release does not call an AI model. It can inspect the active editor text and run simple source checks.",12,muted,false));
-        EditText question=new EditText(this);question.setHint("Ask: explain / find TODO / summarize");question.setMinLines(2);content.addView(question);
-        TextView answer=text("Open a source file, then analyze its context.",13,ink,false);answer.setPadding(dp(12),dp(12),dp(12),dp(12));answer.setBackground(shape(Color.WHITE,14,line));content.addView(answer);
-        content.addView(action("Analyze editor context",()->{
-            String q=question.getText().toString().toLowerCase(java.util.Locale.ROOT);String source=editor==null?"":editor.getText().toString();
+        base("Coding Assistant", "Offline source helper · no cloud upload.");
+        LinearLayout notice=column();
+        notice.addView(text("LOCAL ASSISTANT",11,0xFF245FC8,true));
+        notice.addView(text("This build uses deterministic source checks and context summaries. It is not a generative AI chat and does not run the selected GGUF model.",12,muted,false));
+        card(notice);
+        EditText question=new EditText(this);
+        question.setHint("Try: explain, TODO, FIXME, summarize");
+        question.setMinLines(2); question.setPadding(dp(12),dp(10),dp(12),dp(10));
+        question.setBackground(shape(Color.WHITE,12,line)); content.addView(question);
+        TextView answer=text("Open a source file, then choose an analysis request.",12,ink,false);
+        answer.setTextIsSelectable(true); answer.setPadding(dp(13),dp(13),dp(13),dp(13));
+        answer.setBackground(shape(0xFFF0F4FA,14,0)); LinearLayout.LayoutParams ap=new LinearLayout.LayoutParams(-1,-2);ap.topMargin=dp(9);content.addView(answer,ap);
+        content.addView(action("Analyze active editor",()->{
+            String q=question.getText().toString().toLowerCase(java.util.Locale.ROOT);
+            String source=editor==null?"":editor.getText().toString();
             if(source.isEmpty()&&activeDocument>=0&&activeDocument<openDocuments.size())source=openDocuments.get(activeDocument).text;
             String result;
-            if(source.isEmpty())result="No active editor context. Open a project source file first.";
-            else if(q.contains("explain")||q.contains("jelaskan"))result="File: "+currentName+"\\nLines: "+source.split("\\n",-1).length+" · Characters: "+source.length()+"\\n\\n"+(source.length()>1600?source.substring(0,1600)+"…":source);
-            else if(q.contains("todo")||q.contains("bug")||q.contains("problem")){StringBuilder found=new StringBuilder();String[] ls=source.split("\\n");for(int i=0;i<ls.length;i++)if(ls[i].contains("TODO")||ls[i].contains("FIXME"))found.append("Line ").append(i+1).append(": ").append(ls[i].trim()).append("\\n");result=found.length()==0?"No TODO/FIXME markers. This is not a compiler or full bug detector.":found.toString();}
-            else result="Context: "+currentName+" · "+source.length()+" characters · "+source.split("\\n",-1).length+" lines. Try 'explain' or 'TODO'.";
-            answer.setText(result);recordDiagnostic("Offline assistant analyzed current editor");
+            if(source.isEmpty()) result="No active editor context. Open a source file first.";
+            else if(q.contains("explain")||q.contains("jelaskan")||q.contains("summarize")||q.contains("ringkas"))
+                result="FILE: "+currentName+"\nLINES: "+source.split("\n",-1).length+"\nCHARACTERS: "+source.length()+"\n\n"+(source.length()>2400?source.substring(0,2400)+"…":source);
+            else if(q.contains("todo")||q.contains("fixme")||q.contains("bug")||q.contains("problem"))
+                result=SourceHealthPolicy.analyze(source);
+            else result="Active file: "+currentName+"\nLines: "+source.split("\n",-1).length+" · Characters: "+source.length()+"\n\nTry 'explain', 'summarize', 'TODO' or 'FIXME'.";
+            answer.setText(result); recordDiagnostic("Offline assistant analyzed editor context");
         }));
+        content.addView(action("Run source health checks",()->showDebugCenter()));
+        content.addView(action("Open Model Library",()->showModelLibrary()));
+        content.addView(text("GGUF import currently stores a file reference only. Runtime integration is a separate future milestone.",10,muted,false));
         content.addView(action("← Developer Studio",()->showDeveloperStudio()));
     }
 
-
     // DroidForge 3.0 · batches 21–30
+    private void showTestingCenter() {
+        base("Testing & Quality", "Run repeatable checks on GitHub Actions.");
+        LinearLayout intro=column();
+        intro.addView(text("CLOUD TEST RUNS",11,0xFF245FC8,true));
+        intro.addView(text("Choose a check below. GitHub Actions runs it on a temporary Linux runner; results remain available in the Actions run and uploaded artifacts.",12,muted,false));
+        card(intro);
+        String[][] checks={
+            {"Unit tests","unit-tests","Run the project's unit test suite."},
+            {"Android debug build","android-build","Compile and package the debug APK."},
+            {"Android lint","android-lint","Run Android static analysis."},
+            {"Dependency report","dependency-report","Inspect resolved Gradle dependencies."},
+            {"Project audit","project-audit","Run the repository's configured project checks."}
+        };
+        for(String[] check:checks){
+            LinearLayout item=column();
+            item.addView(text(check[0],14,ink,true));
+            item.addView(text(check[2],11,muted,false));
+            String task=check[1];
+            item.addView(action("Run "+check[0]+"  →",()->confirmCloudTask(task)));
+            card(item);
+        }
+        content.addView(action("View recent Actions runs",()->{githubSection="Actions";showGitHub();}));
+        content.addView(action("Open Cloud Workspace",()->showCloudWorkspace()));
+        content.addView(action("Open Debug Center",()->showDebugCenter()));
+    }
+
+    private void showDebugCenter() {
+        base("Debug Center", "Local source checks and DroidForge diagnostic events.");
+        content.addView(text("Select an open source file to run quick static checks. These checks are advisory and are not a substitute for compiling or running tests.",12,muted,false));
+        String source=editor==null?"":editor.getText().toString();
+        if(source.isEmpty()&&activeDocument>=0&&activeDocument<openDocuments.size())source=openDocuments.get(activeDocument).text;
+        final String snapshot=source;
+        TextView report=text(snapshot.isEmpty()?"No active editor file. Open a file to inspect it.":SourceHealthPolicy.analyze(snapshot),12,ink,false);
+        report.setTextIsSelectable(true); report.setPadding(dp(13),dp(13),dp(13),dp(13));
+        report.setBackground(shape(Color.WHITE,14,line)); card(report);
+        content.addView(action("Refresh source checks",()->showDebugCenter()));
+        content.addView(action("Open project explorer",()->showExplorer()));
+        content.addView(action("Open app diagnostic log",()->showDiagnostics()));
+        content.addView(action("Run unit tests on Actions",()->confirmCloudTask("unit-tests")));
+        content.addView(action("← Developer Studio",()->showDeveloperStudio()));
+    }
+
+    private void showWorkspaceCenter() {
+        base("Workspace Center", "One place to continue your development work.");
+        String repo=githubRepository==null?"Not configured":githubRepository;
+        String[] status={
+            "Local project folder  ·  "+(workspaceUri==null?"Not selected":"Connected"),
+            "Open editor documents  ·  "+openDocuments.size(),
+            "GitHub repository  ·  "+repo,
+            "GitHub credentials  ·  "+(getGitHubToken()==null?"Not connected":"Stored securely"),
+            "Local model reference  ·  "+(selectedModelUri==null?"Not selected":"Imported (reference only)")
+        };
+        LinearLayout overview=column();
+        for(String line:status){TextView t=text("• "+line,12,ink,false);t.setPadding(0,dp(5),0,dp(5));overview.addView(t);}
+        card(overview);
+        content.addView(action("Open project files",()->{if(workspaceUri==null)pickFolder();else showExplorer();}));
+        content.addView(action("Continue editing",()->{if(workspaceUri==null)pickFolder();else showExplorer();}));
+        content.addView(action("Open GitHub repository",()->showGitHub()));
+        content.addView(action("Run Android build",()->confirmCloudTask("android-build")));
+        content.addView(action("Run unit tests",()->confirmCloudTask("unit-tests")));
+        content.addView(action("Open Testing & Quality",()->showTestingCenter()));
+        content.addView(action("Open Developer Studio",()->showDeveloperStudio()));
+    }
+
     private void showProjectAgent() {
         base("AI Project Agent","Local project inventory and static source analysis; no remote upload.");
         if(workspaceUri==null){content.addView(text("Choose a project folder to begin analysis.",13,muted,false));content.addView(action("Choose project folder",()->pickFolder()));return;}
