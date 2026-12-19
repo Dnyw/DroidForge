@@ -100,3 +100,16 @@ Reports are uploaded as short-lived GitHub Actions artifacts. Unit tests and lin
 
 - Insert starter snippets for Java, Python, HTML, JSON and Markdown.
 - Jump directly to an existing editor line.
+
+
+## GitHub browser UI v2
+
+The Android repository browser now includes:
+- A README preview (decoded from GitHub's repository README API).
+- Releases with release notes and tag information.
+- Tags with links to the tagged source tree.
+- Recent repository activity (last seven days).
+- Quick links for opening the repository, creating an issue, and opening the pull-request form.
+- More consistent rounded repository list cards.
+
+These are repository-scoped views. Creating issues, pull requests, branches, and file commits still uses the connected fine-grained token and GitHub's permission checks. Branch browsing and README previews are read-only.
