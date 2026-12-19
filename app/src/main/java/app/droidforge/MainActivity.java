@@ -1589,7 +1589,7 @@ public class MainActivity extends Activity {
         githubResults.addView(text((author == null ? "Unknown author" : author.optString("name", "Unknown author"))
             + "  ·  " + (author == null ? "" : author.optString("date", "")), 12, muted, false));
         JSONObject stats = data.optJSONObject("stats");
-        if (stats != null) githubResults.addView(text("Files " + data.optJSONArray("files").length()
+        if (stats != null) githubResults.addView(text("Files " + (data.optJSONArray("files") == null ? 0 : data.optJSONArray("files").length())
             + "  ·  +" + stats.optInt("additions") + "  ·  -" + stats.optInt("deletions"), 13, blue, true));
         JSONArray files = data.optJSONArray("files");
         if (files == null || files.length() == 0) {

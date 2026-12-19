@@ -15,7 +15,7 @@ final class DiffTextPolicy {
             if (line.length() > 600) line = line.substring(0, 600) + "…";
             out.append(line);
         }
-        if (lines.length > maxLines) out.append("\\n… diff truncated for mobile preview …");
+        if (lines.length > maxLines) out.append("\n… diff truncated for mobile preview …");
         return out.toString();
     }
 
