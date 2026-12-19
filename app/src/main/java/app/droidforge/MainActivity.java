@@ -823,7 +823,14 @@ public class MainActivity extends Activity {
             githubRepository = repoInput.getText().toString().trim();
             loadGitHubSection(githubSection);
         }));
-        repoPanel.addView(repoActions);
+                repoPanel.addView(repoActions);
+        LinearLayout githubTools = column();
+        githubTools.addView(action("🔐  Connect GitHub token", () -> connectGitHubToken()));
+        githubTools.addView(action("＋  Create issue", () -> createGitHubIssue()));
+        githubTools.addView(action("⑂  Create branch", () -> createGitHubBranch()));
+        githubTools.addView(action("↥  Commit / upload file", () -> commitGitHubFile()));
+        githubTools.addView(action("⇄  Create pull request", () -> createGitHubPullRequest()));
+        repoPanel.addView(githubTools);
         card(repoPanel);
 
         githubRepoSummary = text("Public repository browser · No sign-in required", 13, muted, false);
@@ -1052,5 +1059,187 @@ public class MainActivity extends Activity {
         catch (Exception ignored) { }
     }
 
+
+    // GitHub writes use a fine-grained token entered by the user and encrypted with Android Keystore.
+    private String getGitHubToken() {
+        try {
+            android.content.SharedPreferences prefs = getSharedPreferences("github_secure", MODE_PRIVATE);
+            String ivText = prefs.getString("iv", null), dataText = prefs.getString("data", null);
+            if (ivText == null || dataText == null) return null;
+            byte[] iv = android.util.Base64.decode(ivText, android.util.Base64.NO_WRAP);
+            byte[] data = android.util.Base64.decode(dataText, android.util.Base64.NO_WRAP);
+            java.security.KeyStore ks = java.security.KeyStore.getInstance("AndroidKeyStore");
+            ks.load(null);
+            javax.crypto.SecretKey key = (javax.crypto.SecretKey) ks.getKey("droidforge_github_token", null);
+            javax.crypto.Cipher cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding");
+            cipher.init(javax.crypto.Cipher.DECRYPT_MODE, key, new javax.crypto.spec.GCMParameterSpec(128, iv));
+            return new String(cipher.doFinal(data), "UTF-8");
+        } catch (Exception e) { return null; }
+    }
+
+    private void saveGitHubToken(String token) {
+        try {
+            java.security.KeyStore ks = java.security.KeyStore.getInstance("AndroidKeyStore");
+            ks.load(null);
+            if (!ks.containsAlias("droidforge_github_token")) {
+                javax.crypto.KeyGenerator generator = javax.crypto.KeyGenerator.getInstance("AES", "AndroidKeyStore");
+                android.security.keystore.KeyGenParameterSpec spec = new android.security.keystore.KeyGenParameterSpec.Builder(
+                    "droidforge_github_token", android.security.keystore.KeyProperties.PURPOSE_ENCRYPT | android.security.keystore.KeyProperties.PURPOSE_DECRYPT)
+                    .setBlockModes(android.security.keystore.KeyProperties.BLOCK_MODE_GCM)
+                    .setEncryptionPaddings(android.security.keystore.KeyProperties.ENCRYPTION_PADDING_NONE)
+                    .setRandomizedEncryptionRequired(true).build();
+                generator.init(spec); generator.generateKey();
+            }
+            javax.crypto.SecretKey key = (javax.crypto.SecretKey) ks.getKey("droidforge_github_token", null);
+            javax.crypto.Cipher cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding");
+            cipher.init(javax.crypto.Cipher.ENCRYPT_MODE, key);
+            byte[] encrypted = cipher.doFinal(token.getBytes("UTF-8"));
+            android.content.SharedPreferences.Editor edit = getSharedPreferences("github_secure", MODE_PRIVATE).edit();
+            edit.putString("iv", android.util.Base64.encodeToString(cipher.getIV(), android.util.Base64.NO_WRAP));
+            edit.putString("data", android.util.Base64.encodeToString(encrypted, android.util.Base64.NO_WRAP));
+            edit.apply();
+            Toast.makeText(this, "GitHub token encrypted and saved on this device", Toast.LENGTH_LONG).show();
+        } catch (Exception e) { Toast.makeText(this, "Could not secure token: " + e.getMessage(), Toast.LENGTH_LONG).show(); }
+    }
+
+    private void connectGitHubToken() {
+        LinearLayout panel = column(); panel.setPadding(dp(16), dp(8), dp(16), 0);
+        panel.addView(text("Use a fine-grained Personal Access Token. Recommended permissions: Contents (Read and write), Issues (Read and write), Pull requests (Read and write), Metadata (read-only). Limit it to repositories you trust.", 13, muted, false));
+        EditText token = new EditText(this); token.setSingleLine(true); token.setHint("github_pat_…");
+        token.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        panel.addView(token);
+        new AlertDialog.Builder(this).setTitle("Connect GitHub")
+            .setView(panel).setNegativeButton("Cancel", null)
+            .setNeutralButton("Disconnect", (d,w) -> {
+                getSharedPreferences("github_secure", MODE_PRIVATE).edit().clear().apply();
+                try { java.security.KeyStore ks=java.security.KeyStore.getInstance("AndroidKeyStore"); ks.load(null); ks.deleteEntry("droidforge_github_token"); } catch(Exception ignored) {}
+                Toast.makeText(this, "GitHub token removed from this device", Toast.LENGTH_SHORT).show();
+            })
+            .setPositiveButton("Save securely", (d,w) -> {
+                String value=token.getText().toString().trim();
+                if (!value.startsWith("github_pat_") && !value.startsWith("ghp_")) {
+                    Toast.makeText(this, "Token format not recognized", Toast.LENGTH_LONG).show(); return;
+                }
+                saveGitHubToken(value);
+            }).show();
+    }
+
+    private void createGitHubIssue() {
+        if (getGitHubToken()==null) { connectGitHubToken(); return; }
+        LinearLayout panel=column(); panel.setPadding(dp(16),dp(8),dp(16),0);
+        EditText title=new EditText(this); title.setSingleLine(true); title.setHint("Issue title");
+        EditText body=new EditText(this); body.setHint("Describe the issue…"); body.setMinLines(3);
+        panel.addView(title); panel.addView(body);
+        new AlertDialog.Builder(this).setTitle("Create issue").setView(panel).setNegativeButton("Cancel",null)
+            .setPositiveButton("Create",(d,w)->{
+                String t=title.getText().toString().trim();
+                if(t.isEmpty()){Toast.makeText(this,"Title is required",Toast.LENGTH_SHORT).show();return;}
+                JSONObject payload=new JSONObject();
+                try { payload.put("title",t); payload.put("body",body.getText().toString()); }
+                catch(Exception ignored){}
+                new GitHubWriteTask("POST","https://api.github.com/repos/"+githubRepository+"/issues",payload.toString(),"Issue").execute();
+            }).show();
+    }
+
+    private void createGitHubBranch() {
+        if (getGitHubToken()==null) { connectGitHubToken(); return; }
+        EditText name=new EditText(this); name.setSingleLine(true); name.setHint("feature/my-change");
+        new AlertDialog.Builder(this).setTitle("Create branch from default branch").setView(name)
+            .setNegativeButton("Cancel",null).setPositiveButton("Create",(d,w)->{
+                String branch=name.getText().toString().trim();
+                if(!branch.matches("[A-Za-z0-9._/-]+") || branch.startsWith("/") || branch.endsWith("/") || branch.contains("..")) {
+                    Toast.makeText(this,"Invalid branch name",Toast.LENGTH_SHORT).show();return;
+                }
+                new GitHubWriteTask("POST","https://api.github.com/repos/"+githubRepository+"/git/refs",
+                    "{\"ref\":\"refs/heads/"+branch.replace("\\","")+"\" ,\"base_ref\":\"main\"}","Branch").execute();
+            }).show();
+    }
+
+    private void commitGitHubFile() {
+        if (getGitHubToken()==null) { connectGitHubToken(); return; }
+        LinearLayout panel=column(); panel.setPadding(dp(16),dp(8),dp(16),0);
+        EditText path=new EditText(this); path.setSingleLine(true); path.setHint("path/to/file.txt");
+        EditText message=new EditText(this); message.setSingleLine(true); message.setHint("Commit message");
+        EditText contentBox=new EditText(this); contentBox.setHint("File content"); contentBox.setMinLines(5);
+        panel.addView(path);panel.addView(message);panel.addView(contentBox);
+        new AlertDialog.Builder(this).setTitle("Commit file to "+githubRepository).setView(panel)
+            .setNegativeButton("Cancel",null).setPositiveButton("Continue",(d,w)->{
+                String p=path.getText().toString().trim(), m=message.getText().toString().trim(), c=contentBox.getText().toString();
+                if(p.isEmpty() || p.startsWith("/") || p.contains("..") || m.isEmpty()) {
+                    Toast.makeText(this,"Enter a safe file path and commit message",Toast.LENGTH_SHORT).show();return;
+                }
+                new GitHubWriteTask("FILE","https://api.github.com/repos/"+githubRepository+"/contents/"+Uri.encode(p),
+                    p+"\n"+m+"\n"+c,"File").execute();
+            }).show();
+    }
+
+    private void createGitHubPullRequest() {
+        if (getGitHubToken()==null) { connectGitHubToken(); return; }
+        LinearLayout panel=column();panel.setPadding(dp(16),dp(8),dp(16),0);
+        EditText title=new EditText(this);title.setSingleLine(true);title.setHint("Pull request title");
+        EditText head=new EditText(this);head.setSingleLine(true);head.setHint("Head branch");
+        EditText baseBranch=new EditText(this);baseBranch.setSingleLine(true);baseBranch.setText("main");
+        EditText body=new EditText(this);body.setHint("What changed?");body.setMinLines(3);
+        panel.addView(title);panel.addView(head);panel.addView(baseBranch);panel.addView(body);
+        new AlertDialog.Builder(this).setTitle("Create pull request").setView(panel).setNegativeButton("Cancel",null)
+            .setPositiveButton("Create",(d,w)->{
+                JSONObject payload=new JSONObject();
+                try{payload.put("title",title.getText().toString().trim());payload.put("head",head.getText().toString().trim());payload.put("base",baseBranch.getText().toString().trim());payload.put("body",body.getText().toString());}
+                catch(Exception ignored){}
+                new GitHubWriteTask("POST","https://api.github.com/repos/"+githubRepository+"/pulls",payload.toString(),"Pull request").execute();
+            }).show();
+    }
+
+    private class GitHubWriteTask extends AsyncTask<Void,Void,String> {
+        final String method,url,payload,kind; String error;
+        GitHubWriteTask(String m,String u,String p,String k){method=m;url=u;payload=p;kind=k;}
+        protected String doInBackground(Void... ignored) {
+            HttpURLConnection c=null;
+            try {
+                String token=getGitHubToken(); if(token==null) throw new IOException("Connect GitHub first");
+                String body=payload;
+                String requestMethod=method;
+                if("FILE".equals(method)) {
+                    String[] parts=payload.split("\\n",3);
+                    String path=parts[0], message=parts[1], content=parts.length>2?parts[2]:"";
+                    URL getUrl=new URL(url); HttpURLConnection check=(HttpURLConnection)getUrl.openConnection();
+                    check.setRequestProperty("Authorization","Bearer "+token); check.setRequestProperty("Accept","application/vnd.github+json");
+                    int status=check.getResponseCode(); String sha=null;
+                    if(status==200) { JSONObject old=new JSONObject(readConnection(check)); sha=old.optString("sha",null); }
+                    check.disconnect();
+                    JSONObject file=new JSONObject(); file.put("message",message); file.put("content",android.util.Base64.encodeToString(content.getBytes("UTF-8"),android.util.Base64.NO_WRAP)); file.put("branch","main");
+                    if(sha!=null && !sha.isEmpty()) file.put("sha",sha);
+                    body=file.toString(); requestMethod="PUT";
+                }
+                c=(HttpURLConnection)new URL(url).openConnection(); c.setRequestMethod(requestMethod);
+                c.setConnectTimeout(15000);c.setReadTimeout(20000);c.setDoOutput(true);
+                c.setRequestProperty("Authorization","Bearer "+token);
+                c.setRequestProperty("Accept","application/vnd.github+json");
+                c.setRequestProperty("X-GitHub-Api-Version","2022-11-28");
+                c.setRequestProperty("Content-Type","application/json; charset=utf-8");
+                c.getOutputStream().write(body.getBytes("UTF-8"));
+                int code=c.getResponseCode();String response=readConnection(c);
+                if(code<200||code>=300) throw new IOException("GitHub HTTP "+code+": "+response);
+                return response;
+            } catch(Exception e){error=e.getMessage();return null;}
+            finally{if(c!=null)c.disconnect();}
+        }
+        private String readConnection(HttpURLConnection c)throws Exception{
+            InputStream in=c.getResponseCode()>=200&&c.getResponseCode()<300?c.getInputStream():c.getErrorStream();
+            ByteArrayOutputStream out=new ByteArrayOutputStream();byte[] b=new byte[4096];int n;
+            while(in!=null&&(n=in.read(b))!=-1)out.write(b,0,n);
+            return out.toString("UTF-8");
+        }
+        protected void onPostExecute(String result){
+            if(result==null){new AlertDialog.Builder(MainActivity.this).setTitle(kind+" failed").setMessage(error==null?"Unknown error":error).setPositiveButton("OK",null).show();return;}
+            try {
+                JSONObject json=new JSONObject(result);
+                String url=json.optString("html_url",json.optString("url",""));
+                Toast.makeText(MainActivity.this,kind+" created successfully",Toast.LENGTH_LONG).show();
+                if(!url.isEmpty()&&url.startsWith("https://github.com/"))openGitHubWeb(url);
+                else loadGitHubSection(githubSection);
+            }catch(Exception e){Toast.makeText(MainActivity.this,kind+" completed",Toast.LENGTH_SHORT).show();loadGitHubSection(githubSection);}
+        }
+    }
 
 }
