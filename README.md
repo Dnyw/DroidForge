@@ -201,3 +201,15 @@ The release is **3.0.0 (versionCode 12)**. The package remains `app.droidforge`;
 - **Theme:** shared app theme and system bar styling for a more consistent Android experience.
 
 Cloud Actions jobs are temporary. Model Library still stores a GGUF document reference; it does not load or execute the model.
+
+
+## DroidForge 3.4.0 · Desktop IDE Experience (Batches 41–50)
+
+- **UI/navigation polish:** improved selected navigation states, scroll behavior, touch targets and accessibility labels.
+- **Workspace dashboard:** Home surfaces open-document and unsaved-document counts, with a shortcut to continue editing.
+- **Editor tab management:** long-press a tab to close it with Save/Discard/Keep Open handling; close the active tab from the editor toolbar.
+- **Save All:** persist dirty documents through their original Android Storage Access Framework URIs and report documents that need attention.
+- **Close Saved Tabs:** close only clean documents; unsaved tabs remain open.
+- **Quality safeguards:** document dirty-state and active-index behavior are covered by JVM unit tests.
+- Git staging and arbitrary shell execution are not simulated; repository operations remain API-based and the local console remains restricted.
+- Application ID and signing configuration are unchanged; version 3.4.0 uses versionCode 16.

@@ -128,6 +128,9 @@ public class MainActivity extends Activity {
         settings.setGravity(Gravity.CENTER);
         settings.setBackground(shape(Color.WHITE, 14, 0xFFE4E9F1));
         settings.setPadding(dp(11), dp(8), dp(11), dp(8));
+        settings.setMinimumWidth(dp(44));
+        settings.setMinimumHeight(dp(44));
+        settings.setContentDescription("Open settings");
         settings.setOnClickListener(v -> showSettingsCenter());
         top.addView(settings);
         root.addView(top);
@@ -143,6 +146,8 @@ public class MainActivity extends Activity {
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(false);
         scroll.setClipToPadding(false);
+        scroll.setVerticalScrollBarEnabled(false);
+        scroll.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
         content = column(); content.setPadding(0, dp(16), 0, dp(22)); scroll.addView(content);
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
 
@@ -158,9 +163,9 @@ public class MainActivity extends Activity {
             () -> showCloudWorkspace()
         };
         int selected = title.equals("Home") ? 0 :
-            (title.contains("Explorer") || title.contains("Editor") ? 1 :
-            (title.contains("GitHub") || title.contains("Repository") ? 2 :
-            (title.contains("Cloud") ? 3 : -1)));
+            (title.contains("Explorer") || title.contains("Editor") || title.contains("Files") ? 1 :
+            (title.contains("GitHub") || title.contains("Repository") || title.contains("Pull request") || title.contains("Issue") ? 2 :
+            (title.contains("Cloud") || title.contains("Build") || title.contains("Testing") ? 3 : -1)));
         for (int i=0;i<labels.length;i++) {
             final int index=i;
             boolean active = selected == i;
@@ -256,6 +261,8 @@ public class MainActivity extends Activity {
 
         LinearLayout status = column();
         status.addView(text("CURRENT STATUS", 11, 0xFF718096, true));
+        status.addView(text("Open documents  ·  " + openDocuments.size() +
+            (countDirtyDocuments() > 0 ? "  ·  " + countDirtyDocuments() + " unsaved" : ""), 12, ink, false));
         status.addView(text("Project folder  ·  " + (workspaceUri == null ? "Not selected" : "Connected"), 12, ink, false));
         status.addView(text("GitHub account  ·  " + (getGitHubToken() == null ? "Not connected" : "Token stored securely"), 12, ink, false));
         status.addView(text("Local GGUF  ·  " + (selectedModelUri == null ? "Not selected" : "Reference saved"), 12, ink, false));
@@ -264,6 +271,11 @@ public class MainActivity extends Activity {
         content.addView(action("▦  Open Developer Studio", () -> showDeveloperStudio()));
         content.addView(action("✓  Testing & Quality Center", () -> showTestingCenter()));
         content.addView(action("⌘  Workspace Command Center", () -> showWorkspaceCenter()));
+        content.addView(action("▤  Continue recent editor session", () -> {
+            if (openDocuments.isEmpty()) {
+                if (workspaceUri == null) pickFolder(); else showExplorer();
+            } else activateDocument(Math.max(0, Math.min(activeDocument, openDocuments.size() - 1)));
+        }));
         TextView foot = text("Cloud builds run on temporary GitHub Actions runners. Download artifacts from completed runs to keep build outputs.", 10, 0xFF8290A3, false);
         foot.setPadding(dp(3), dp(8), dp(3), dp(4)); content.addView(foot);
     }
@@ -649,7 +661,104 @@ public class MainActivity extends Activity {
             tab.setPadding(dp(12),dp(10),dp(12),dp(10));
             tab.setBackgroundColor(i==activeDocument?0xFF315EFB:0xFFE9EEF6);
             tab.setOnClickListener(v->{if(index!=activeDocument) activateDocument(index);});
+            tab.setOnLongClickListener(v -> { requestCloseEditorDocument(index); return true; });
+            tab.setContentDescription(doc.name + (EditorWorkspacePolicy.isDirty(doc.text, doc.savedText) ? ", unsaved changes" : ", saved") + ". Long press to close.");
             LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-2,-2); p.rightMargin=dp(6); tabStrip.addView(tab,p);
+        }
+    }
+
+    private int countDirtyDocuments() {
+        int count = 0;
+        for (EditorDocument doc : openDocuments) if (EditorWorkspacePolicy.isDirty(doc.text, doc.savedText)) count++;
+        return count;
+    }
+
+    private boolean saveEditorDocument(EditorDocument doc) {
+        if (doc == null || doc.uri == null) return false;
+        try {
+            OutputStream out = getContentResolver().openOutputStream(doc.uri, "wt");
+            if (out == null) throw new IOException("Cannot open output stream");
+            out.write(doc.text.getBytes("UTF-8")); out.flush(); out.close();
+            doc.savedText = doc.text;
+            return true;
+        } catch (Exception e) {
+            Toast.makeText(this, "Could not save " + doc.name + ": " + e.getMessage(), Toast.LENGTH_LONG).show();
+            return false;
+        }
+    }
+
+    private void saveAllEditorDocuments() {
+        if (activeDocument >= 0 && activeDocument < openDocuments.size() && editor != null)
+            openDocuments.get(activeDocument).text = editor.getText().toString();
+        int saved = 0, failed = 0;
+        for (EditorDocument doc : openDocuments) {
+            if (!EditorWorkspacePolicy.isDirty(doc.text, doc.savedText)) continue;
+            if (doc.uri == null) failed++;
+            else if (saveEditorDocument(doc)) saved++;
+            else failed++;
+        }
+        if (activeDocument >= 0 && activeDocument < openDocuments.size()) {
+            EditorDocument active = openDocuments.get(activeDocument);
+            if (editor != null) {
+                savedText = active.savedText;
+                editorDirty = EditorWorkspacePolicy.isDirty(active.text, active.savedText);
+                updateEditorStatus();
+            }
+        }
+        renderEditorTabs();
+        Toast.makeText(this, "Saved " + saved + " document(s)" + (failed > 0 ? " · " + failed + " need attention" : ""), Toast.LENGTH_LONG).show();
+    }
+
+    private void requestCloseEditorDocument(int index) {
+        if (index < 0 || index >= openDocuments.size()) return;
+        if (editor != null && index == activeDocument) openDocuments.get(index).text = editor.getText().toString();
+        EditorDocument doc = openDocuments.get(index);
+        Runnable close = () -> closeEditorDocumentNow(index);
+        if (!EditorWorkspacePolicy.isDirty(doc.text, doc.savedText)) { close.run(); return; }
+        new AlertDialog.Builder(this).setTitle("Close " + doc.name + "?")
+            .setMessage("This document has unsaved changes.")
+            .setNegativeButton("Keep open", null)
+            .setNeutralButton("Discard", (d, w) -> close.run())
+            .setPositiveButton("Save", (d, w) -> {
+                boolean ok = index == activeDocument ? saveFile() : saveEditorDocument(doc);
+                if (ok) close.run();
+            }).show();
+    }
+
+    private void closeEditorDocumentNow(int index) {
+        if (index < 0 || index >= openDocuments.size()) return;
+        boolean wasActive = index == activeDocument;
+        openDocuments.remove(index);
+        if (openDocuments.isEmpty()) {
+            activeDocument = -1; currentFile = null; editor = null;
+            if (workspaceUri != null) showExplorer(currentFolder == null ? workspaceUri : currentFolder); else showHome();
+            return;
+        }
+        if (wasActive) {
+            activeDocument = Math.min(index, openDocuments.size() - 1);
+            activateDocument(activeDocument);
+        } else {
+            if (index < activeDocument) activeDocument--;
+            renderEditorTabs();
+        }
+    }
+
+    private void closeSavedEditorDocuments() {
+        if (editor != null && activeDocument >= 0 && activeDocument < openDocuments.size())
+            openDocuments.get(activeDocument).text = editor.getText().toString();
+        for (int i = openDocuments.size() - 1; i >= 0; i--) {
+            EditorDocument doc = openDocuments.get(i);
+            if (!EditorWorkspacePolicy.isDirty(doc.text, doc.savedText)) {
+                openDocuments.remove(i);
+                if (i < activeDocument) activeDocument--;
+            }
+        }
+        if (openDocuments.isEmpty()) {
+            activeDocument = -1; currentFile = null; editor = null;
+            if (workspaceUri != null) showExplorer(currentFolder == null ? workspaceUri : currentFolder); else showHome();
+        } else {
+            activeDocument = EditorWorkspacePolicy.clampActiveIndex(activeDocument, openDocuments.size());
+            activateDocument(activeDocument);
         }
     }
 
@@ -667,6 +776,11 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams tabParams = new LinearLayout.LayoutParams(-1,-2); tabParams.topMargin=dp(8);
         content.addView(tabScroll,tabParams);
         renderEditorTabs();
+        LinearLayout documentActions = row();
+        documentActions.addView(action("Save all", () -> saveAllEditorDocuments()), new LinearLayout.LayoutParams(0, -2, 1));
+        documentActions.addView(action("Close tab", () -> requestCloseEditorDocument(activeDocument)), new LinearLayout.LayoutParams(0, -2, 1));
+        documentActions.addView(action("Close saved tabs", () -> closeSavedEditorDocuments()), new LinearLayout.LayoutParams(0, -2, 1));
+        content.addView(documentActions);
         LinearLayout tools = column();
         LinearLayout firstRow = row();
         firstRow.addView(action("Undo", () -> undoEditor()));
@@ -1514,6 +1628,7 @@ public class MainActivity extends Activity {
         LinearLayout access = column();
         access.addView(text("REQUIREMENTS", 12, muted, true));
         access.addView(text("Connect a fine-grained GitHub token with Actions: read and write permission for this repository. Contents: read is also required by the workflow.", 13, muted, false));
+        access.addView(action("Open recent Actions runs", () -> { githubSection = "Actions"; showGitHub(); }));
         access.addView(action("Open GitHub Actions ↗", () -> openGitHubWeb("https://github.com/" + githubRepository + "/actions")));
         access.addView(action("← Back to repository", () -> showGitHub()));
         card(access);
@@ -2274,6 +2389,7 @@ public class MainActivity extends Activity {
         report.setBackground(shape(Color.WHITE,14,line)); card(report);
         content.addView(action("Refresh source checks",()->showDebugCenter()));
         content.addView(action("Open project explorer",()->showExplorer()));
+        content.addView(action("Open workspace dashboard",()->showWorkspaceCenter()));
         content.addView(action("Open app diagnostic log",()->showDiagnostics()));
         content.addView(action("Run unit tests on Actions",()->confirmCloudTask("unit-tests")));
         content.addView(action("← Developer Studio",()->showDeveloperStudio()));
@@ -2296,6 +2412,8 @@ public class MainActivity extends Activity {
         content.addView(action("Continue editing",()->{if(workspaceUri==null)pickFolder();else showExplorer();}));
         content.addView(action("Open GitHub repository",()->showGitHub()));
         content.addView(action("Run Android build",()->confirmCloudTask("android-build")));
+        content.addView(action("Open Testing & Quality",()->showTestingCenter()));
+        content.addView(action("Open Debug Center",()->showDebugCenter()));
         content.addView(action("Run unit tests",()->confirmCloudTask("unit-tests")));
         content.addView(action("Open Testing & Quality",()->showTestingCenter()));
         content.addView(action("Open Developer Studio",()->showDeveloperStudio()));
