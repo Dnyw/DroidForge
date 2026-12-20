@@ -232,3 +232,12 @@ Cloud Actions jobs are temporary. Model Library still stores a GGUF document ref
 - Added favorites and a recent-files list, plus file metadata details.
 - Added filters for folders, code, text, images, and other files, and sorting by name, modified date, size, or type.
 - File operations use Android Storage Access Framework document URIs. Copy/move support depends on the selected document provider; failed operations are reported instead of silently treated as successful.
+
+## DroidForge 3.7.0 — Terminal & Development Environment
+
+- Three persistent local terminal sessions with bounded output buffers.
+- Command history (last 60 commands), selectable history entries, and a command palette.
+- Local environment variables using `set KEY=VALUE`, `env`, and `unset KEY`. These values stay on the device and are not sent to GitHub Actions.
+- Safe predefined task runner: `run environment`, `run android-build`, `run unit-tests`, `run android-lint`, `run dependency-report`, and `run project-audit`.
+- `doctor` checks project selection, repository configuration, locally stored GitHub credential presence, and the temporary-runner model.
+- Build-log shortcut opens the repository's GitHub Actions page. The console remains an allowlisted project console, not a general Linux shell; no arbitrary shell, root, or package-install commands are executed.
