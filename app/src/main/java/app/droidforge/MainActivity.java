@@ -434,15 +434,17 @@ public class MainActivity extends Activity {
                 ));
             }
             Collections.sort(entries, (a, b) -> {
-                boolean ad = DocumentsContract.Document.MIME_TYPE_DIR.equals(a.mime);
-                boolean bd = DocumentsContract.Document.MIME_TYPE_DIR.equals(b.mime);
-                if (ad != bd) return ad ? -1 : 1;
+                boolean ad=DocumentsContract.Document.MIME_TYPE_DIR.equals(a.mime), bd=DocumentsContract.Document.MIME_TYPE_DIR.equals(b.mime);
+                if(ad!=bd)return ad?-1:1;
+                if("Newest".equals(fileSortMode))return Long.compare(b.modified,a.modified);
+                if("Largest".equals(fileSortMode))return Long.compare(b.size,a.size);
+                if("Type".equals(fileSortMode)){int t=fileType(a.name).compareToIgnoreCase(fileType(b.name));if(t!=0)return t;}
                 return a.name.compareToIgnoreCase(b.name);
             });
             String filter = fileSearch == null ? "" : fileSearch.getText().toString().trim().toLowerCase(java.util.Locale.ROOT);
             int shown = 0;
             for (FileEntry entry : entries) {
-                if (!entry.name.toLowerCase(java.util.Locale.ROOT).contains(filter)) continue;
+                if (!entry.name.toLowerCase(java.util.Locale.ROOT).contains(filter) || !matchesFileType(entry)) continue;
                 shown++;
                 Uri itemUri = DocumentsContract.buildDocumentUriUsingTree(workspaceUri, entry.id);
                 boolean isFolder = DocumentsContract.Document.MIME_TYPE_DIR.equals(entry.mime);
@@ -453,22 +455,24 @@ public class MainActivity extends Activity {
                 item.addView(text(detail, 12, muted, false));
                 item.setPadding(dp(4), dp(7), dp(4), dp(7));
                 item.setOnClickListener(v -> {
-                    if (isFolder) {
-                        folderStack.add(currentFolder);
-                        showExplorer(itemUri);
-                    } else openFile(itemUri, entry.name);
+                    if(fileSelectionMode){if(selectedFileIds.contains(entry.id))selectedFileIds.remove(entry.id);else selectedFileIds.add(entry.id);renderFolderItems();}
+                    else if(isFolder){folderStack.add(currentFolder);showExplorer(itemUri);}
+                    else openFile(itemUri,entry.name);
                 });
                 item.setOnLongClickListener(v -> {
                     showFileActions(itemUri, entry.name, isFolder);
                     return true;
                 });
                 LinearLayout fileCard = column();
+                if(fileSelectionMode){CheckBox pick=new CheckBox(this);pick.setText("Select item");pick.setChecked(selectedFileIds.contains(entry.id));pick.setOnClickListener(v->{if(pick.isChecked())selectedFileIds.add(entry.id);else selectedFileIds.remove(entry.id);renderFolderItems();});fileCard.addView(pick);}
                 fileCard.setPadding(dp(14), dp(12), dp(14), dp(12));
                 fileCard.setBackgroundColor(Color.WHITE);
                 LinearLayout.LayoutParams fileCardParams = new LinearLayout.LayoutParams(-1, -2);
                 fileCardParams.bottomMargin = dp(8);
                 fileCard.addView(item);
-                fileList.addView(fileCard, fileCardParams);
+                TextView meta=text("Details · "+readableSize(entry.size)+" · "+(entry.modified>0?new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm",java.util.Locale.ROOT).format(new java.util.Date(entry.modified)):"Date unavailable"),10,muted,false);
+                meta.setOnClickListener(v->showFileDetails(entry));fileCard.addView(meta);
+                fileList.addView(fileCard,fileCardParams);
             }
             if (shown == 0) {
                 String message = filter.isEmpty()
