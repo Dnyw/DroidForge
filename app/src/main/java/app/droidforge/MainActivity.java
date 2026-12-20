@@ -2436,25 +2436,85 @@ public class MainActivity extends Activity {
         editor.setSelection(Math.min(newStart + Math.max(0, caret - oldStart), editor.length()));
     }
 
+    private int terminalActiveTab=0;
     private void showLocalTerminal() {
-        base("Local Terminal","Restricted project console · no root or arbitrary shell execution.");
-        TextView out=text("DroidForge Console\nType help for supported commands.\n",12,0xFFE7EDF7,false);out.setTypeface(Typeface.MONOSPACE);out.setTextIsSelectable(true);out.setPadding(dp(12),dp(12),dp(12),dp(12));out.setBackground(shape(0xFF172231,14,0));
-        ScrollView scroll=new ScrollView(this);scroll.addView(out);content.addView(scroll,new LinearLayout.LayoutParams(-1,dp(260)));
-        EditText input=new EditText(this);input.setSingleLine(true);input.setHint("help");content.addView(input);
-        content.addView(action("Run command",()->{
-            String cmd=input.getText().toString().trim();input.setText("");if(cmd.isEmpty())return;
-            String[] p=cmd.split("\\s+",2);String op=p[0].toLowerCase(java.util.Locale.ROOT),arg=p.length>1?p[1]:"";String result;
-            if(op.equals("help"))result="help · pwd · ls · find NAME · info · clear";
-            else if(op.equals("pwd"))result=workspaceUri==null?"No project selected":queryDisplayName(workspaceUri);
-            else if(op.equals("ls"))result=listWorkspaceNames();
-            else if(op.equals("find")){ArrayList<Uri> u=new ArrayList<>();ArrayList<String> n=new ArrayList<>();scanProject(workspaceUri,arg,u,n,0);result=n.isEmpty()?"No matches":android.text.TextUtils.join("\n",n);}
-            else if(op.equals("info"))result="DroidForge 2.0 · Android "+android.os.Build.VERSION.RELEASE+" · "+getPackageName();
-            else if(op.equals("clear")){out.setText("");return;}
-            else result="Unsupported command. This console deliberately does not run arbitrary shell commands.";
-            out.append("$ "+cmd+"\n"+result+"\n\n");recordDiagnostic("Console command: "+op);
-        }));
+        base("Local Terminal","Safe project console · command allowlist · no arbitrary shell execution.");
+        android.content.SharedPreferences prefs=getSharedPreferences("droidforge_terminal",MODE_PRIVATE);
+        LinearLayout tabs=row();
+        final TextView output=text("",12,0xFFE7EDF7,false);
+        output.setTypeface(Typeface.MONOSPACE);output.setTextIsSelectable(true);
+        output.setPadding(dp(12),dp(12),dp(12),dp(12));output.setBackground(shape(0xFF172231,14,0));
+        ScrollView scroll=new ScrollView(this);scroll.addView(output);
+        final EditText input=new EditText(this);input.setSingleLine(true);input.setHint("help");
+        Runnable load=()->{String saved=prefs.getString("session_"+terminalActiveTab,"");output.setText(saved.isEmpty()?"DroidForge Terminal · Session "+(terminalActiveTab+1)+"\nType help for commands.\n":saved);scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));};
+        for(int i=0;i<3;i++){final int index=i;tabs.addView(action("Tab "+(i+1),()->{terminalActiveTab=index;load.run();}));}
+        content.addView(tabs);content.addView(scroll,new LinearLayout.LayoutParams(-1,dp(300)));
+        LinearLayout commandRow=row();commandRow.addView(input,new LinearLayout.LayoutParams(0,-2,1));
+        commandRow.addView(action("Run",()->executeTerminalCommand(input,output,scroll,prefs)));
+        content.addView(commandRow);
+        LinearLayout tools=row();
+        tools.addView(action("⌘ Commands",()->showTerminalCommandPalette(input)));
+        tools.addView(action("History",()->showTerminalHistory(input,prefs)));
+        tools.addView(action("Tasks",()->showTerminalTasks()));
+        content.addView(tools);
+        LinearLayout tools2=row();
+        tools2.addView(action("Build logs",()->openGitHubWeb("https://github.com/"+githubRepository+"/actions")));
+        tools2.addView(action("Settings",()->showTerminalSettings()));
+        tools2.addView(action("Clear",()->{output.setText("");prefs.edit().putString("session_"+terminalActiveTab,"").apply();}));
+        content.addView(tools2);
+        load.run();
         content.addView(action("← Developer Studio",()->showDeveloperStudio()));
     }
+    private void executeTerminalCommand(EditText input,TextView output,ScrollView scroll,android.content.SharedPreferences prefs){
+        String cmd=input.getText().toString().trim();input.setText("");if(cmd.isEmpty())return;
+        java.util.ArrayList<String> history=new java.util.ArrayList<>();
+        try{org.json.JSONArray a=new org.json.JSONArray(prefs.getString("history","[]"));for(int i=0;i<a.length();i++)history.add(a.optString(i));}catch(Exception ignored){}
+        history=new java.util.ArrayList<>(TerminalPolicy.appendHistory(history,cmd,60));
+        org.json.JSONArray savedHistory=new org.json.JSONArray();for(String h:history)savedHistory.put(h);
+        prefs.edit().putString("history",savedHistory.toString()).apply();
+        String[] parts=cmd.split("\\s+",2);String op=parts[0].toLowerCase(java.util.Locale.ROOT),arg=parts.length>1?parts[1].trim():"";
+        String result="";
+        if(!TerminalPolicy.isSupported(cmd))result="Unsupported command. DroidForge does not execute arbitrary shell commands.";
+        else if("help".equals(op))result="pwd · ls · find NAME · info · env · set KEY=VALUE · unset KEY · history · tasks · run TASK · doctor · clear";
+        else if("pwd".equals(op))result=workspaceUri==null?"No project selected":queryDisplayName(workspaceUri);
+        else if("ls".equals(op))result=listWorkspaceNames();
+        else if("find".equals(op)){if(arg.isEmpty())result="Usage: find NAME";else{ArrayList<Uri> u=new ArrayList<>();ArrayList<String> n=new ArrayList<>();if(workspaceUri!=null)scanProject(workspaceUri,arg,u,n,0);result=n.isEmpty()?"No matches":android.text.TextUtils.join("\n",n);}}
+        else if("info".equals(op))result="DroidForge "+appVersionName()+" · Android "+android.os.Build.VERSION.RELEASE+" · "+getPackageName();
+        else if("clear".equals(op)){output.setText("");prefs.edit().putString("session_"+terminalActiveTab,"").apply();return;}
+        else if("env".equals(op)){java.util.LinkedHashMap<String,String> vars=TerminalPolicy.parseVariables(prefs.getString("env",""));StringBuilder b=new StringBuilder("Session variables (local only):\n");for(java.util.Map.Entry<String,String> e:vars.entrySet())b.append(e.getKey()).append("=").append(e.getValue()).append("\n");result=vars.isEmpty()?"No variables set. Use set KEY=VALUE.":b.toString();}
+        else if("set".equals(op)){int eq=arg.indexOf('=');if(eq<1)result="Usage: set KEY=VALUE";else{String key=arg.substring(0,eq).trim(),value=arg.substring(eq+1);if(!TerminalPolicy.isValidVariable(key))result="Invalid variable name.";else{java.util.LinkedHashMap<String,String> vars=TerminalPolicy.parseVariables(prefs.getString("env",""));vars.put(key,value);prefs.edit().putString("env",TerminalPolicy.serializeVariables(vars)).apply();result="Set "+key;}}}
+        else if("unset".equals(op)){java.util.LinkedHashMap<String,String> vars=TerminalPolicy.parseVariables(prefs.getString("env",""));if(!TerminalPolicy.isValidVariable(arg))result="Usage: unset KEY";else{vars.remove(arg);prefs.edit().putString("env",TerminalPolicy.serializeVariables(vars)).apply();result="Removed "+arg;}}
+        else if("history".equals(op)){result=history.isEmpty()?"No command history.":android.text.TextUtils.join("\n",history);}
+        else if("tasks".equals(op))result="Cloud tasks: "+android.text.TextUtils.join(", ",TerminalPolicy.taskNames());
+        else if("run".equals(op)){if(!TerminalPolicy.isTask(arg))result="Usage: run environment|android-build|unit-tests|android-lint|dependency-report|project-audit";else{result="Dispatching predefined cloud task: "+arg;appendTerminalOutput(output,cmd,result,prefs);confirmCloudTask(arg);return;}}
+        else if("doctor".equals(op)){StringBuilder b=new StringBuilder();b.append("Project folder: ").append(workspaceUri==null?"not selected":"connected").append("\n");b.append("GitHub repository: ").append(githubRepository==null||githubRepository.trim().isEmpty()?"not configured":"configured").append("\n");b.append("GitHub credential: ").append(getSharedPreferences("droidforge_suite",MODE_PRIVATE).contains("github_token_enc")?"stored":"not stored").append("\n");b.append("Cloud runner: GitHub Actions (temporary)\n");result=b.toString();}
+        appendTerminalOutput(output,cmd,result,prefs);
+        scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));
+    }
+    private void appendTerminalOutput(TextView output,String cmd,String result,android.content.SharedPreferences prefs){
+        String line="$ "+cmd+"\n"+result+"\n\n";output.append(line);
+        String value=output.getText().toString();if(value.length()>24000)value=value.substring(value.length()-20000);
+        prefs.edit().putString("session_"+terminalActiveTab,value).apply();recordDiagnostic("Console command: "+TerminalPolicy.commandName(cmd));
+    }
+    private void showTerminalCommandPalette(EditText input){
+        String[] commands={"help","pwd","ls","find ","info","env","set KEY=VALUE","unset KEY","history","tasks","run android-build","doctor","clear"};
+        new AlertDialog.Builder(this).setTitle("Command palette").setItems(commands,(d,w)->{input.setText(commands[w]);input.setSelection(input.length());}).setNegativeButton("Close",null).show();
+    }
+    private void showTerminalHistory(EditText input,android.content.SharedPreferences prefs){
+        java.util.ArrayList<String> items=new java.util.ArrayList<>();try{org.json.JSONArray a=new org.json.JSONArray(prefs.getString("history","[]"));for(int i=a.length()-1;i>=0;i--)items.add(a.optString(i));}catch(Exception ignored){}
+        if(items.isEmpty()){new AlertDialog.Builder(this).setTitle("Command history").setMessage("No commands yet.").setPositiveButton("OK",null).show();return;}
+        new AlertDialog.Builder(this).setTitle("Command history").setItems(items.toArray(new String[0]),(d,w)->{input.setText(items.get(w));input.setSelection(input.length());}).setNegativeButton("Close",null).show();
+    }
+    private void showTerminalTasks(){
+        String[] labels={"Inspect Ubuntu environment","Build Android debug APK","Run unit tests","Run Android lint","Dependency report","Project audit"};
+        String[] tasks=TerminalPolicy.taskNames();
+        new AlertDialog.Builder(this).setTitle("Predefined cloud tasks").setItems(labels,(d,w)->confirmCloudTask(tasks[w])).setNegativeButton("Close",null).show();
+    }
+    private void showTerminalSettings(){
+        android.content.SharedPreferences p=getSharedPreferences("droidforge_terminal",MODE_PRIVATE);
+        new AlertDialog.Builder(this).setTitle("Terminal settings").setMessage("Command history is limited to 60 entries. Each of three session tabs stores up to 20,000 characters. Environment variables are local app preferences and are not injected into cloud runners.").setPositiveButton("Clear history",(d,w)->p.edit().remove("history").apply()).setNegativeButton("Close",null).show();
+    }
+
     private String listWorkspaceNames() {
         if(workspaceUri==null)return "Choose a project folder first.";Cursor c=null;StringBuilder b=new StringBuilder();
         try{String id=DocumentsContract.getTreeDocumentId(workspaceUri);Uri children=DocumentsContract.buildChildDocumentsUriUsingTree(workspaceUri,id);
