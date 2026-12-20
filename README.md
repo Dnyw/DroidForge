@@ -225,3 +225,10 @@ Cloud Actions jobs are temporary. Model Library still stores a GGUF document ref
 - Added a 2 MiB source-file opening safety limit to protect Android memory.
 - Existing SAF save, multi-tab, Save All and undo/redo workflows remain.
 - Application ID/signing unchanged; version 3.5.0 uses versionCode 17.
+
+## DroidForge 3.6.0 — Advanced Project & File Management
+
+- File Explorer supports multi-select, bulk rename with a preview, bulk delete confirmation, and SAF-based copy/move operations where the storage provider supports them.
+- Added favorites and a recent-files list, plus file metadata details.
+- Added filters for folders, code, text, images, and other files, and sorting by name, modified date, size, or type.
+- File operations use Android Storage Access Framework document URIs. Copy/move support depends on the selected document provider; failed operations are reported instead of silently treated as successful.
