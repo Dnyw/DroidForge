@@ -325,8 +325,39 @@ public class MainActivity extends Activity {
         LinearLayout toolbar = row();
         toolbar.addView(text("PROJECT", 12, muted, true), new LinearLayout.LayoutParams(0, -2, 1));
         toolbar.addView(action("Search project", () -> promptProjectSearch()));
+        toolbar.addView(action(fileSelectionMode ? "Cancel selection" : "Select", () -> { fileSelectionMode=!fileSelectionMode; selectedFileIds.clear(); showExplorer(currentFolder); }));
+        toolbar.addView(action("★ Favorites", () -> showFavorites()));
         toolbar.addView(action("↻ Refresh", () -> renderFolderItems()));
         card(toolbar);
+        LinearLayout options=row();
+        Spinner sort=new Spinner(this);
+        String[] sorts={"Name","Newest","Largest","Type"};
+        sort.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,sorts));
+        sort.setSelection(java.util.Arrays.asList(sorts).indexOf(fileSortMode));
+        sort.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
+            public void onNothingSelected(android.widget.AdapterView<?> p){}
+            public void onItemSelected(android.widget.AdapterView<?> p,View v,int pos,long id){String n=sorts[pos];if(!n.equals(fileSortMode)){fileSortMode=n;renderFolderItems();}}
+        });
+        Spinner filter=new Spinner(this);
+        String[] filters={"All","Folders","Code","Text","Images","Other"};
+        filter.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,filters));
+        filter.setSelection(java.util.Arrays.asList(filters).indexOf(fileTypeFilter));
+        filter.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
+            public void onNothingSelected(android.widget.AdapterView<?> p){}
+            public void onItemSelected(android.widget.AdapterView<?> p,View v,int pos,long id){String n=filters[pos];if(!n.equals(fileTypeFilter)){fileTypeFilter=n;renderFolderItems();}}
+        });
+        options.addView(sort,new LinearLayout.LayoutParams(0,-2,1));
+        options.addView(filter,new LinearLayout.LayoutParams(0,-2,1));
+        card(options);
+        if(fileSelectionMode){
+            LinearLayout bulk=row();
+            bulk.addView(action("Rename",()->bulkRename()));
+            bulk.addView(action("Copy",()->chooseBulkDestination(false)));
+            bulk.addView(action("Move",()->chooseBulkDestination(true)));
+            bulk.addView(action("Delete",()->bulkDelete()));
+            card(bulk);
+            content.addView(text(selectedFileIds.size()+" selected",12,muted,true));
+        }
 
         LinearLayout tools = column();
         tools.addView(action("＋ New file", () -> createFile()));
