@@ -612,6 +612,95 @@ public class MainActivity extends Activity {
             }).show();
     }
 
+    private boolean matchesFileType(FileEntry e){
+        boolean dir=DocumentsContract.Document.MIME_TYPE_DIR.equals(e.mime);
+        String n=e.name.toLowerCase(java.util.Locale.ROOT);
+        if("Folders".equals(fileTypeFilter))return dir;
+        if(dir)return "All".equals(fileTypeFilter);
+        if("Code".equals(fileTypeFilter))return endsWithAny(n,".java",".kt",".kts",".py",".js",".jsx",".ts",".tsx",".c",".cpp",".h",".html",".css",".xml",".gradle",".sh");
+        if("Text".equals(fileTypeFilter))return endsWithAny(n,".txt",".md",".json",".csv",".yml",".yaml",".toml",".properties");
+        if("Images".equals(fileTypeFilter))return endsWithAny(n,".png",".jpg",".jpeg",".webp",".gif",".svg");
+        if("Other".equals(fileTypeFilter))return !matchesAnyKnownType(n);
+        return true;
+    }
+    private boolean endsWithAny(String value,String... endings){for(String x:endings)if(value.endsWith(x))return true;return false;}
+    private boolean matchesAnyKnownType(String n){return endsWithAny(n,".java",".kt",".kts",".py",".js",".jsx",".ts",".tsx",".c",".cpp",".h",".html",".css",".xml",".gradle",".sh",".txt",".md",".json",".csv",".yml",".yaml",".toml",".properties",".png",".jpg",".jpeg",".webp",".gif",".svg");}
+    private void showFileDetails(FileEntry e){
+        String kind=DocumentsContract.Document.MIME_TYPE_DIR.equals(e.mime)?"Folder":fileType(e.name);
+        String date=e.modified>0?new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss",java.util.Locale.ROOT).format(new java.util.Date(e.modified)):"Unavailable";
+        new AlertDialog.Builder(this).setTitle(e.name).setMessage("Type: "+kind+"\\nSize: "+readableSize(e.size)+"\\nModified: "+date+"\\nDocument ID: "+e.id).setPositiveButton("OK",null).show();
+    }
+    private void toggleFavorite(Uri uri){
+        android.content.SharedPreferences p=getSharedPreferences("droidforge_suite",MODE_PRIVATE);
+        java.util.HashSet<String> fav=new java.util.HashSet<>(p.getStringSet("favorite_uris",new java.util.HashSet<String>()));
+        if(!fav.add(uri.toString()))fav.remove(uri.toString());
+        p.edit().putStringSet("favorite_uris",fav).apply();
+        Toast.makeText(this,fav.contains(uri.toString())?"Added to favorites":"Removed from favorites",Toast.LENGTH_SHORT).show();
+    }
+    private void showFavorites(){
+        java.util.Set<String> fav=getSharedPreferences("droidforge_suite",MODE_PRIVATE).getStringSet("favorite_uris",new java.util.HashSet<String>());
+        ArrayList<String> names=new ArrayList<>();ArrayList<Uri> uris=new ArrayList<>();
+        for(String raw:fav)try{Uri u=Uri.parse(raw);names.add(queryDisplayName(u));uris.add(u);}catch(Exception ignored){}
+        if(names.isEmpty()){new AlertDialog.Builder(this).setTitle("Favorites").setMessage("No favorites yet. Long-press an item and choose Favorite.").setPositiveButton("OK",null).show();return;}
+        new AlertDialog.Builder(this).setTitle("Favorites").setItems(names.toArray(new String[0]),(d,w)->{Uri u=uris.get(w);if(DocumentsContract.Document.MIME_TYPE_DIR.equals(queryMime(u)))showExplorer(u);else openFile(u,names.get(w));}).setNegativeButton("Close",null).show();
+    }
+    private String queryMime(Uri uri){
+        Cursor c=null;try{c=getContentResolver().query(uri,new String[]{DocumentsContract.Document.COLUMN_MIME_TYPE},null,null,null);if(c!=null&&c.moveToFirst())return c.getString(0);}catch(Exception ignored){}finally{if(c!=null)c.close();}return "";
+    }
+    private void recordRecent(Uri uri,String name){
+        android.content.SharedPreferences p=getSharedPreferences("droidforge_suite",MODE_PRIVATE);JSONArray a;
+        try{a=new JSONArray(p.getString("recent_files","[]"));}catch(Exception e){a=new JSONArray();}
+        JSONArray next=new JSONArray();try{next.put(new JSONObject().put("uri",uri.toString()).put("name",name));}catch(Exception ignored){}
+        for(int i=0;i<a.length()&&next.length()<20;i++)try{JSONObject o=a.getJSONObject(i);if(!uri.toString().equals(o.optString("uri")))next.put(o);}catch(Exception ignored){}
+        p.edit().putString("recent_files",next.toString()).apply();
+    }
+    private void showRecentFiles(){
+        JSONArray a;try{a=new JSONArray(getSharedPreferences("droidforge_suite",MODE_PRIVATE).getString("recent_files","[]"));}catch(Exception e){a=new JSONArray();}
+        ArrayList<String> names=new ArrayList<>();ArrayList<Uri> uris=new ArrayList<>();
+        for(int i=0;i<a.length();i++)try{JSONObject o=a.getJSONObject(i);names.add(o.optString("name","File"));uris.add(Uri.parse(o.getString("uri")));}catch(Exception ignored){}
+        if(names.isEmpty()){new AlertDialog.Builder(this).setTitle("Recent files").setMessage("No recent files yet.").setPositiveButton("OK",null).show();return;}
+        new AlertDialog.Builder(this).setTitle("Recent files").setItems(names.toArray(new String[0]),(d,w)->openFile(uris.get(w),names.get(w))).setNegativeButton("Close",null).show();
+    }
+    private ArrayList<FileEntry> selectedEntries(){
+        ArrayList<FileEntry> out=new ArrayList<>();Cursor c=null;
+        try{String id=currentFolder.equals(workspaceUri)?DocumentsContract.getTreeDocumentId(workspaceUri):DocumentsContract.getDocumentId(currentFolder);Uri children=DocumentsContract.buildChildDocumentsUriUsingTree(workspaceUri,id);
+            c=getContentResolver().query(children,new String[]{DocumentsContract.Document.COLUMN_DOCUMENT_ID,DocumentsContract.Document.COLUMN_DISPLAY_NAME,DocumentsContract.Document.COLUMN_MIME_TYPE,DocumentsContract.Document.COLUMN_SIZE,DocumentsContract.Document.COLUMN_LAST_MODIFIED},null,null,null);
+            if(c!=null)while(c.moveToNext())if(selectedFileIds.contains(c.getString(0)))out.add(new FileEntry(c.getString(0),c.getString(1),c.getString(2),c.isNull(3)?-1:c.getLong(3),c.isNull(4)?0:c.getLong(4)));
+        }finally{if(c!=null)c.close();}return out;
+    }
+    private void bulkDelete(){
+        ArrayList<FileEntry> items=selectedEntries();if(items.isEmpty())return;
+        new AlertDialog.Builder(this).setTitle("Delete "+items.size()+" selected items?").setMessage("This cannot be undone.").setNegativeButton("Cancel",null).setPositiveButton("Delete",(d,w)->{
+            int ok=0,fail=0;for(FileEntry e:items)try{if(DocumentsContract.deleteDocument(getContentResolver(),DocumentsContract.buildDocumentUriUsingTree(workspaceUri,e.id)))ok++;else fail++;}catch(Exception ex){fail++;}
+            selectedFileIds.clear();fileSelectionMode=false;renderFolderItems();Toast.makeText(this,"Deleted "+ok+" · Failed "+fail,Toast.LENGTH_LONG).show();
+        }).show();
+    }
+    private void bulkRename(){
+        ArrayList<FileEntry> items=selectedEntries();if(items.isEmpty())return;EditText prefix=new EditText(this);prefix.setSingleLine(true);prefix.setHint("New common prefix");
+        new AlertDialog.Builder(this).setTitle("Bulk rename "+items.size()+" items").setMessage("Names become prefix_001.ext, prefix_002.ext, etc.").setView(prefix).setNegativeButton("Cancel",null).setPositiveButton("Preview",(d,w)->{
+            String p=prefix.getText().toString().trim();if(!validDocumentName(p)){Toast.makeText(this,"Invalid prefix",Toast.LENGTH_SHORT).show();return;}
+            ArrayList<String> names=new ArrayList<>();StringBuilder preview=new StringBuilder();
+            for(int i=0;i<items.size();i++){String old=items.get(i).name;int dot=old.lastIndexOf('.');String ext=dot>0?old.substring(dot):"";String n=p+"_"+String.format(java.util.Locale.ROOT,"%03d",i+1)+ext;names.add(n);preview.append(old).append(" -> ").append(n).append("\\n");}
+            new AlertDialog.Builder(this).setTitle("Confirm rename").setMessage(preview.toString()).setNegativeButton("Cancel",null).setPositiveButton("Rename",(dd,ww)->{int ok=0,fail=0;for(int i=0;i<items.size();i++)try{if(DocumentsContract.renameDocument(getContentResolver(),DocumentsContract.buildDocumentUriUsingTree(workspaceUri,items.get(i).id),names.get(i))!=null)ok++;else fail++;}catch(Exception ex){fail++;}
+                selectedFileIds.clear();fileSelectionMode=false;renderFolderItems();Toast.makeText(this,"Renamed "+ok+" · Failed "+fail,Toast.LENGTH_LONG).show();}).show();
+        }).show();
+    }
+    private boolean validDocumentName(String n){return n!=null&&!n.trim().isEmpty()&&n.indexOf('/')<0&&n.indexOf(92)<0&&!n.equals(".")&&!n.equals("..");}
+    private void chooseBulkDestination(boolean move){
+        ArrayList<Uri> dirs=new ArrayList<>();ArrayList<String> labels=new ArrayList<>();collectFolders(workspaceUri,"Project root",dirs,labels,0);
+        new AlertDialog.Builder(this).setTitle(move?"Move selected to":"Copy selected to").setItems(labels.toArray(new String[0]),(d,w)->{ArrayList<FileEntry> items=selectedEntries();int ok=0,fail=0;
+            for(FileEntry e:items)try{Uri src=DocumentsContract.buildDocumentUriUsingTree(workspaceUri,e.id);Uri result=move?DocumentsContract.moveDocument(getContentResolver(),src,currentFolder,dirs.get(w)):DocumentsContract.copyDocument(getContentResolver(),src,dirs.get(w));if(result!=null)ok++;else fail++;}catch(Exception ex){fail++;}
+            selectedFileIds.clear();fileSelectionMode=false;renderFolderItems();Toast.makeText(this,(move?"Moved ":"Copied ")+ok+" · Failed "+fail,Toast.LENGTH_LONG).show();
+        }).setNegativeButton("Cancel",null).show();
+    }
+    private void collectFolders(Uri dir,String label,ArrayList<Uri> out,ArrayList<String> labels,int depth){
+        if(depth>5||out.size()>100)return;out.add(dir);labels.add(label);Cursor c=null;
+        try{String id=dir.equals(workspaceUri)?DocumentsContract.getTreeDocumentId(workspaceUri):DocumentsContract.getDocumentId(dir);Uri children=DocumentsContract.buildChildDocumentsUriUsingTree(workspaceUri,id);
+            c=getContentResolver().query(children,new String[]{DocumentsContract.Document.COLUMN_DOCUMENT_ID,DocumentsContract.Document.COLUMN_DISPLAY_NAME,DocumentsContract.Document.COLUMN_MIME_TYPE},null,null,null);
+            if(c!=null)while(c.moveToNext())if(DocumentsContract.Document.MIME_TYPE_DIR.equals(c.getString(2)))collectFolders(DocumentsContract.buildDocumentUriUsingTree(workspaceUri,c.getString(0)),label+"/"+c.getString(1),out,labels,depth+1);
+        }catch(Exception ignored){}finally{if(c!=null)c.close();}
+    }
+
     private void showFileActions(Uri uri, String name, boolean isFolder) {
         String[] actions = {"Rename", "Delete"};
         new AlertDialog.Builder(this)
