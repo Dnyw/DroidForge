@@ -384,6 +384,7 @@ public class MainActivity extends Activity {
             public void afterTextChanged(Editable e) {}
         });
         renderFolderItems();
+        content.addView(action("Recent files", () -> showRecentFiles()));
         content.addView(action("←  Back", () -> {
             if (!folderStack.isEmpty()) {
                 Uri parent = folderStack.remove(folderStack.size() - 1);
@@ -702,12 +703,13 @@ public class MainActivity extends Activity {
     }
 
     private void showFileActions(Uri uri, String name, boolean isFolder) {
-        String[] actions = {"Rename", "Delete"};
+        String[] actions = {"Open","Rename","Delete","Favorite","Details"};
         new AlertDialog.Builder(this)
             .setTitle(name)
             .setItems(actions, (dialog, which) -> {
-                if (which == 0) renameItem(uri, name);
-                else new AlertDialog.Builder(this)
+                if(which==0){if(isFolder){folderStack.add(currentFolder);showExplorer(uri);}else openFile(uri,name);}
+                else if(which==1)renameItem(uri,name);
+                else if(which==2)new AlertDialog.Builder(this)
                     .setTitle("Delete " + (isFolder ? "folder" : "file") + "?")
                     .setMessage("This action cannot be undone.")
                     .setNegativeButton("Cancel", null)
@@ -720,6 +722,8 @@ public class MainActivity extends Activity {
                             Toast.makeText(this, "Delete failed: " + e.getMessage(), Toast.LENGTH_LONG).show();
                         }
                     }).show();
+                else if(which==3)toggleFavorite(uri);
+                else showFileDetails(new FileEntry(DocumentsContract.getDocumentId(uri),name,queryMime(uri),-1,0));
             }).show();
     }
 
@@ -750,6 +754,7 @@ public class MainActivity extends Activity {
     }
 
     private void openFile(Uri uri, String name) {
+        recordRecent(uri,name);
         try {
             for (int i=0; i<openDocuments.size(); i++) if (openDocuments.get(i).uri.equals(uri)) { activateDocument(i); return; }
             InputStream in=getContentResolver().openInputStream(uri);
