@@ -40,6 +40,10 @@ public class MainActivity extends Activity {
     private final ArrayList<Uri> folderStack = new ArrayList<>();
     private LinearLayout fileList;
     private EditText fileSearch;
+    private final java.util.LinkedHashSet<String> selectedFileIds = new java.util.LinkedHashSet<>();
+    private boolean fileSelectionMode = false;
+    private String fileSortMode = "Name";
+    private String fileTypeFilter = "All";
     private EditText editor;
     private TextView pathLabel, editorStatus, editorFileState, wrapControl;
     private LinearLayout tabStrip;
