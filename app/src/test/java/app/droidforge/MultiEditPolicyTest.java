@@ -13,7 +13,7 @@ public class MultiEditPolicyTest {
     }
 
     @Test public void allowsEmptyReplacement() {
-        assertEquals("bb", MultiEditPolicy.replaceAll("a b a b", "a ", ""));
+        assertEquals("b b", MultiEditPolicy.replaceAll("a b a b", "a ", ""));
     }
 
     @Test public void emptyNeedleDoesNotChangeText() {
