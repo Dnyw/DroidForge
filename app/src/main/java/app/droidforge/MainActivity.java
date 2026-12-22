@@ -1051,7 +1051,7 @@ public class MainActivity extends Activity {
                     .setNegativeButton("Cancel", null)
                     .setPositiveButton("Apply", (d, w) -> {
                         if (editor != null) {
-                            int cursor = Math.min(editor.getSelectionStart(), preview.length());
+                            int cursor = Math.max(0, Math.min(editor.getSelectionStart(), preview.length()));
                             editor.getText().replace(0, editor.length(), preview);
                             editor.setSelection(Math.min(cursor, editor.length()));
                             Toast.makeText(this, count + " occurrence(s) updated", Toast.LENGTH_SHORT).show();
