@@ -942,6 +942,7 @@ public class MainActivity extends Activity {
         thirdRow.addView(action("Snippets", () -> showCodeSnippets()), new LinearLayout.LayoutParams(0, -2, 1));
         thirdRow.addView(action("Go to line", () -> showGoToLine()), new LinearLayout.LayoutParams(0, -2, 1));
         thirdRow.addView(action("Compare tabs", () -> showSplitCompare()), new LinearLayout.LayoutParams(0, -2, 1));
+        thirdRow.addView(action("Multi-edit", () -> showMultiEdit()), new LinearLayout.LayoutParams(0, -2, 1));
         tools.addView(thirdRow);
         LinearLayout fourthRow = row();
         fourthRow.addView(action("Indent", () -> indentSelection()), new LinearLayout.LayoutParams(0, -2, 1));
@@ -1012,6 +1013,51 @@ public class MainActivity extends Activity {
         });
         content.addView(action("←  Back to files", () -> confirmUnsaved(() ->
             showExplorer(currentFolder == null ? workspaceUri : currentFolder))));
+    }
+
+
+    private void showMultiEdit() {
+        if (editor == null) return;
+        LinearLayout form = column();
+        form.setPadding(dp(8), dp(8), dp(8), dp(4));
+        EditText find = new EditText(this);
+        find.setSingleLine(true);
+        find.setHint("Text to find");
+        form.addView(find);
+        EditText replacement = new EditText(this);
+        replacement.setSingleLine(true);
+        replacement.setHint("Replace with (can be empty)");
+        form.addView(replacement);
+        TextView hint = text("All literal matches in the current document are edited together. Matching is case-sensitive.", 11, muted, false);
+        form.addView(hint);
+        new AlertDialog.Builder(this).setTitle("Multi-edit occurrences").setView(form)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Preview", (dialog, which) -> {
+                String needle = find.getText().toString();
+                if (needle.isEmpty()) {
+                    Toast.makeText(this, "Enter text to find", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                String source = editor.getText().toString();
+                String replacementText = replacement.getText().toString();
+                int count = MultiEditPolicy.count(source, needle);
+                if (count == 0) {
+                    Toast.makeText(this, "No matching occurrences found", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                String preview = MultiEditPolicy.replaceAll(source, needle, replacementText);
+                new AlertDialog.Builder(this).setTitle("Replace " + count + " occurrence(s)?")
+                    .setMessage("Preview:\\n\\n" + preview.substring(0, Math.min(preview.length(), 1800)))
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Apply", (d, w) -> {
+                        if (editor != null) {
+                            int cursor = Math.min(editor.getSelectionStart(), preview.length());
+                            editor.getText().replace(0, editor.length(), preview);
+                            editor.setSelection(Math.min(cursor, editor.length()));
+                            Toast.makeText(this, count + " occurrence(s) updated", Toast.LENGTH_SHORT).show();
+                        }
+                    }).show();
+            }).show();
     }
 
 
