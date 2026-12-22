@@ -113,8 +113,8 @@ public class MainActivity extends Activity {
 
     private void base(String title, String subtitle) {
         editor=null; editorStatus=null; editorFileState=null; wrapControl=null;
-        root=column(); root.setBackgroundColor(0xFFF1F2F6);
-        root.setPadding(dp(17),dp(13),dp(17),dp(11));
+        root=column(); root.setBackgroundColor(0xFFF1F2F5);
+        root.setPadding(dp(18),dp(14),dp(18),dp(12));
         LinearLayout top=row(), brandGroup=row();
         TextView mark=text("D",19,Color.WHITE,true);mark.setGravity(Gravity.CENTER);
         mark.setBackground(shape(0xFF315FEA,14,0));mark.setPadding(dp(11),dp(9),dp(11),dp(9));
@@ -133,14 +133,14 @@ public class MainActivity extends Activity {
         pageHeading.addView(text(title,25,0xFF152238,true));
         TextView sub=text(subtitle,12,0xFF738198,false);sub.setLineSpacing(dp(3),1.05f);
         pageHeading.addView(sub);
-        LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(-1,-2);hp.topMargin=dp(22);hp.bottomMargin=dp(4);
+        LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(-1,-2);hp.topMargin=dp(18);hp.bottomMargin=dp(3);
         root.addView(pageHeading,hp);
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(false);scroll.setClipToPadding(false);
         scroll.setVerticalScrollBarEnabled(false);scroll.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
-        content=column();content.setPadding(0,dp(18),0,dp(28));scroll.addView(content);
+        content=column();content.setPadding(0,dp(15),0,dp(30));scroll.addView(content);
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout nav=row();nav.setGravity(Gravity.CENTER);nav.setPadding(dp(6),dp(6),dp(6),dp(6));
-        nav.setBackground(shape(Color.WHITE,25,0x00FFFFFF));nav.setElevation(dp(8));
+        nav.setBackground(shape(Color.WHITE,27,0x00FFFFFF));nav.setElevation(dp(8));
         String[] labels={"⌂\\nHome","▤\\nFiles","◉\\nGitHub","☁\\nCloud"};
         Runnable[] jobs={()->showHome(),()->{if(workspaceUri==null)pickFolder();else showExplorer();},()->showGitHub(),()->showCloudWorkspace()};
         int selected=title.equals("Home")?0:(title.contains("Explorer")||title.contains("Editor")||title.contains("Files")?1:
@@ -159,8 +159,8 @@ public class MainActivity extends Activity {
     private void base(String title) { base(title, ""); }
 
     private void card(View child) {
-        LinearLayout wrap=column();wrap.setPadding(dp(16),dp(15),dp(16),dp(15));
-        wrap.setBackground(shape(Color.WHITE,25,0x00FFFFFF));wrap.setElevation(0);
+        LinearLayout wrap=column();wrap.setPadding(dp(17),dp(16),dp(17),dp(16));
+        wrap.setBackground(shape(Color.WHITE,28,0x00FFFFFF));wrap.setElevation(0);
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.bottomMargin=dp(15);
         wrap.addView(child);content.addView(wrap,p);
     }
@@ -195,6 +195,46 @@ public class MainActivity extends Activity {
         v.setLetterSpacing(.08f);return v;
     }
 
+
+    // One UI-inspired category rows: clear icon, title, supporting text and generous touch area.
+    private View menuItem(String symbol, String title, String detail, int accent, Runnable run, boolean divider) {
+        LinearLayout item=row();
+        item.setMinimumHeight(dp(76));
+        TextView icon=text(symbol,21,Color.WHITE,true);
+        icon.setGravity(Gravity.CENTER);
+        icon.setBackground(shape(accent,50,0));
+        icon.setWidth(dp(48)); icon.setHeight(dp(48));
+        LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(dp(48),dp(48));
+        ip.rightMargin=dp(14); item.addView(icon,ip);
+        LinearLayout labels=column();
+        labels.addView(text(title,16,0xFF171B24,false));
+        TextView sub=text(detail,11,0xFF818792,false);
+        sub.setMaxLines(2); sub.setLineSpacing(dp(1),1f);
+        LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(-1,-2);sp.topMargin=dp(3);
+        labels.addView(sub,sp);
+        item.addView(labels,new LinearLayout.LayoutParams(0,-2,1));
+        TextView arrow=text("›",27,0xFF9AA0AA,false);arrow.setGravity(Gravity.CENTER);
+        item.addView(arrow,new LinearLayout.LayoutParams(dp(22),-1));
+        item.setPadding(dp(1),dp(7),dp(1),dp(7));
+        item.setBackgroundResource(android.R.drawable.list_selector_background);
+        item.setOnClickListener(v->run.run());
+        if(!divider)return item;
+        LinearLayout wrap=column();wrap.addView(item);
+        View lineView=new View(this);lineView.setBackgroundColor(0xFFE5E6EA);
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(1));lp.leftMargin=dp(62);
+        wrap.addView(lineView,lp);return wrap;
+    }
+
+    private LinearLayout menuGroup(String heading) {
+        LinearLayout group=column();
+        if(heading!=null&&!heading.isEmpty()){
+            TextView label=sectionLabel(heading);
+            LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(-1,-2);
+            hp.bottomMargin=dp(8);group.addView(label,hp);
+        }
+        return group;
+    }
+
     private void showHome() {
         base("Home", "Your pocket development environment.");
         LinearLayout hero = column();
@@ -218,38 +258,16 @@ public class MainActivity extends Activity {
         hero.addView(open, op); open.setOnClickListener(v -> pickFolder());
         card(hero);
 
-        TextView label = text("WORKSPACE TOOLS", 11, 0xFF718096, true);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.topMargin = dp(8);
-        content.addView(label, lp);
-        String[][] tiles = {
-            {"▤", "File Explorer", "Browse project files"},
-            {"⌘", "Code Editor", "Edit source files"},
-            {"◉", "GitHub", "Repositories and pull requests"},
-            {"☁", "Cloud Workspace", "Build and test on Actions"}
-        };
-        Runnable[] tasks = {
-            () -> { if (workspaceUri == null) pickFolder(); else showExplorer(); },
-            () -> { if (workspaceUri == null) pickFolder(); else showExplorer(); },
-            () -> showGitHub(), () -> showCloudWorkspace()
-        };
-        for (int i=0;i<tiles.length;i+=2) {
-            LinearLayout pair = row();
-            for (int j=i;j<i+2;j++) {
-                final int index=j;
-                LinearLayout tile = column(); tile.setPadding(dp(13), dp(13), dp(12), dp(13));
-                tile.setBackground(shape(Color.WHITE, 21, 0x00FFFFFF));
-                tile.addView(text(tiles[j][0], 20, 0xFF2864CF, true));
-                TextView name = text(tiles[j][1], 13, 0xFF1C2B40, true);
-                LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(-1, -2); np.topMargin = dp(7);
-                tile.addView(name, np);
-                TextView detail = text(tiles[j][2], 10, 0xFF78869A, false);
-                tile.addView(detail);
-                LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(0, dp(112), 1);
-                tp.setMargins(0, dp(5), dp(5), dp(5));
-                pair.addView(tile, tp); tile.setOnClickListener(v -> tasks[index].run());
-            }
-            content.addView(pair);
-        }
+        LinearLayout tools=menuGroup("WORKSPACE TOOLS");
+        tools.addView(menuItem("▤","File Explorer","Browse and organize project files",0xFF3478E5,
+            ()->{if(workspaceUri==null)pickFolder();else showExplorer();},true));
+        tools.addView(menuItem("⌘","Code Editor","Edit source files and manage tabs",0xFF7456E8,
+            ()->{if(workspaceUri==null)pickFolder();else showExplorer();},true));
+        tools.addView(menuItem("◉","GitHub","Repositories, branches and pull requests",0xFF2879C8,
+            ()->showGitHub(),true));
+        tools.addView(menuItem("☁","Cloud Workspace","Build and test with GitHub Actions",0xFF20A47A,
+            ()->showCloudWorkspace(),false));
+        card(tools);
 
         LinearLayout status = column();
         status.addView(text("CURRENT STATUS", 11, 0xFF718096, true));
