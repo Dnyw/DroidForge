@@ -2506,118 +2506,32 @@ public class MainActivity extends Activity {
             () -> showBuildAutomation(), () -> showCodingAssistant(), () -> showProjectAgent(),
             () -> showModelLibrary(), () -> showSettingsCenter(), () -> showWorkspaceCenter()
         };
+        LinearLayout studioMenu=menuGroup("DEVELOPMENT MODULES");
+        String[] symbols={"▤","✓","◉","⌕","⚙","✦","▦","◇","⚙","☷"};
+        int[] accents={0xFF3478E5,0xFF25A36F,0xFF2879C8,0xFFDB8B31,0xFF7456E8,
+            0xFF268EAE,0xFF20A47A,0xFF8A67D8,0xFFDF6B8B,0xFF607D9C};
         for (int i=0;i<groups.length;i++) {
             final int index=i;
-            LinearLayout item=column();
-            item.addView(text(groups[i][0], 10, 0xFF718096, true));
-            TextView description=text(groups[i][1], 12, 0xFF26364B, false);
-            description.setLineSpacing(dp(2),1f);
-            LinearLayout.LayoutParams d=new LinearLayout.LayoutParams(-1,-2);d.topMargin=dp(5);item.addView(description,d);
-            item.addView(action(groups[i][2]+"  →",jobs[index]));
-            card(item);
+            studioMenu.addView(menuItem(symbols[i],groups[i][0],groups[i][1],accents[i],jobs[index],i<groups.length-1));
         }
-        content.addView(text("Advanced modules", 15, ink, true));
-        content.addView(action("Code Editor Pro", () -> { if(workspaceUri==null)pickFolder();else showExplorer(); }));
-        content.addView(action("Advanced Project Templates", () -> showAdvancedTemplates()));
-        content.addView(action("Backup & Restore", () -> showBackupRestore()));
-        content.addView(action("Plugin Manager", () -> showPluginManager()));
-        content.addView(action("Security Center", () -> showSecurityCenter()));
-        content.addView(action("Performance Center", () -> showPerformanceCenter()));
-        content.addView(action("Integration Center", () -> showIntegrationCenter()));
-        recordDiagnostic("Developer Studio opened");
-    }
-
-    private void indentSelection() {
-        if(editor==null)return; Editable e=editor.getText(); int a=editor.getSelectionStart(),b=editor.getSelectionEnd();
-        int start=e.toString().lastIndexOf("\n",Math.max(0,a-1))+1; int end=e.toString().indexOf("\n",Math.max(a,b));if(end<0)end=e.length();
-        String block=e.subSequence(start,end).toString().replace("\n","\n    ");e.replace(start,end,"    "+block);
-        editor.setSelection(Math.min(editor.length(),a+4),Math.min(editor.length(),b+4));
-    }
-    private void unindentSelection() {
-        if(editor==null)return;Editable e=editor.getText();int a=editor.getSelectionStart(),b=editor.getSelectionEnd();
-        int start=e.toString().lastIndexOf("\n",Math.max(0,a-1))+1;int end=e.toString().indexOf("\n",Math.max(a,b));if(end<0)end=e.length();
-        String[] lines=e.subSequence(start,end).toString().split("\n",-1);StringBuilder out=new StringBuilder();
-        for(int i=0;i<lines.length;i++){if(i>0)out.append("\n");String line=lines[i];out.append(line.startsWith("    ")?line.substring(4):line.startsWith("\t")?line.substring(1):line);}
-        e.replace(start,end,out.toString());editor.setSelection(Math.max(0,a-4),Math.max(0,b-4));
-    }
-    private void duplicateCurrentLine() {
-        if(editor==null)return;Editable e=editor.getText();int c=editor.getSelectionStart();int start=e.toString().lastIndexOf("\n",Math.max(0,c-1))+1;int end=e.toString().indexOf("\n",c);if(end<0)end=e.length();
-        String line=e.subSequence(start,end).toString();e.insert(end,"\n"+line);editor.setSelection(Math.min(editor.length(),end+1+line.length()));
-    }
-
-    private void matchEditorBracket() {
-        if (editor == null) return;
-        int match = EditorTextPolicy.findMatchingBracket(editor.getText().toString(), editor.getSelectionStart());
-        if (match < 0) { Toast.makeText(this, "No matching bracket found at the cursor", Toast.LENGTH_SHORT).show(); return; }
-        editor.requestFocus();
-        editor.setSelection(match, match + 1);
-        Toast.makeText(this, "Matching bracket selected", Toast.LENGTH_SHORT).show();
-    }
-
-    private void toggleEditorComment() {
-        if (editor == null) return;
-        int start = editor.getSelectionStart(), end = editor.getSelectionEnd();
-        String source = editor.getText().toString();
-        String updated = EditorTextPolicy.toggleLineComment(source, start, end, "//");
-        if (updated.equals(source)) return;
-        editor.setText(updated);
-        editor.setSelection(Math.min(start, editor.length()), Math.min(end, editor.length()));
-    }
-
-    private void trimEditorWhitespace() {
-        if (editor == null) return;
-        int start = editor.getSelectionStart(), end = editor.getSelectionEnd();
-        String source = editor.getText().toString();
-        String updated = EditorTextPolicy.trimTrailingWhitespace(source);
-        if (updated.equals(source)) { Toast.makeText(this, "No trailing spaces found", Toast.LENGTH_SHORT).show(); return; }
-        editor.setText(updated);
-        editor.setSelection(Math.min(start, editor.length()), Math.min(end, editor.length()));
-        Toast.makeText(this, "Trailing spaces removed", Toast.LENGTH_SHORT).show();
-    }
-
-    private void moveEditorLine(int direction) {
-        if (editor == null) return;
-        int caret = editor.getSelectionStart();
-        String source = editor.getText().toString();
-        int line = EditorTextPolicy.lineNumberAt(source, caret);
-        String updated = EditorTextPolicy.moveLine(source, caret, direction);
-        if (updated.equals(source)) { Toast.makeText(this, direction < 0 ? "Already on the first line" : "Already on the last line", Toast.LENGTH_SHORT).show(); return; }
-        editor.setText(updated);
-        int newStart = EditorTextPolicy.lineStartForNumber(updated, direction < 0 ? line - 1 : line + 1);
-        int oldStart = EditorTextPolicy.lineStartForNumber(source, line);
-        editor.setSelection(Math.min(newStart + Math.max(0, caret - oldStart), editor.length()));
-    }
-
-    private int terminalActiveTab=0;
-    private void showLocalTerminal() {
-        base("Local Terminal","Safe project console · command allowlist · no arbitrary shell execution.");
-        android.content.SharedPreferences prefs=getSharedPreferences("droidforge_terminal",MODE_PRIVATE);
-        LinearLayout tabs=row();
-        final TextView output=text("",12,0xFFE7EDF7,false);
-        output.setTypeface(Typeface.MONOSPACE);output.setTextIsSelectable(true);
-        output.setPadding(dp(12),dp(12),dp(12),dp(12));output.setBackground(shape(0xFF172231,14,0));
-        ScrollView scroll=new ScrollView(this);scroll.addView(output);
-        final EditText input=new EditText(this);input.setSingleLine(true);input.setHint("help");
-        Runnable load=()->{String saved=prefs.getString("session_"+terminalActiveTab,"");output.setText(saved.isEmpty()?"DroidForge Terminal · Session "+(terminalActiveTab+1)+"\nType help for commands.\n":saved);scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));};
-        for(int i=0;i<3;i++){final int index=i;tabs.addView(action("Tab "+(i+1),()->{terminalActiveTab=index;load.run();}));}
-        content.addView(tabs);content.addView(scroll,new LinearLayout.LayoutParams(-1,dp(300)));
-        LinearLayout commandRow=row();commandRow.addView(input,new LinearLayout.LayoutParams(0,-2,1));
-        commandRow.addView(action("Run",()->executeTerminalCommand(input,output,scroll,prefs)));
-        content.addView(commandRow);
-        LinearLayout tools=row();
-        tools.addView(action("⌘ Commands",()->showTerminalCommandPalette(input)));
-        tools.addView(action("History",()->showTerminalHistory(input,prefs)));
-        tools.addView(action("Tasks",()->showTerminalTasks()));
-        tools.addView(action("Search output",()->showTerminalOutputSearch(output)));
-        tools.addView(action("Copy output",()->copyTerminalOutput(output)));
-        content.addView(tools);
-        LinearLayout tools2=row();
-        tools2.addView(action("Build logs",()->openGitHubWeb("https://github.com/"+githubRepository+"/actions")));
-        tools2.addView(action("Settings",()->showTerminalSettings()));
-        tools2.addView(action("Run batch",()->showTerminalBatchDialog(input,output,scroll,prefs)));
-        tools2.addView(action("Clear",()->{output.setText("");prefs.edit().putString("session_"+terminalActiveTab,"").apply();}));
-        content.addView(tools2);
-        load.run();
+        card(studioMenu);
+        content.addView(text("Advanced modules",15,ink,true));
+        LinearLayout advanced=menuGroup("");
+        advanced.addView(menuItem("⌘","Code Editor Pro","Advanced source editing tools",0xFF3478E5,
+            ()->{if(workspaceUri==null)pickFolder();else showExplorer();},true));
+        advanced.addView(menuItem("▧","Advanced Project Templates","Starter files for common projects",0xFF20A47A,
+            ()->showAdvancedTemplates(),true));
+        advanced.addView(menuItem("▣","Backup & Restore","Create or restore workspace ZIP backups",0xFF2879C8,
+            ()->showBackupRestore(),true));
+        advanced.addView(menuItem("◇","Plugin Manager","Enable or disable built-in modules",0xFF7456E8,
+            ()->showPluginManager(),true));
+        advanced.addView(menuItem("◈","Security Center","Review storage and credential boundaries",0xFFDB8B31,
+            ()->showSecurityCenter(),true));
+        advanced.addView(menuItem("◷","Performance Center","Diagnostics and editor preferences",0xFF25A36F,
+            ()->showPerformanceCenter(),true));
+        advanced.addView(menuItem("⇄","Integration Center","Connected module status",0xFF607D9C,
+            ()->showIntegrationCenter(),false));
+        card(advanced);
         content.addView(action("← Developer Studio",()->showDeveloperStudio()));
     }
     private void executeTerminalCommand(EditText input,TextView output,ScrollView scroll,android.content.SharedPreferences prefs){
