@@ -158,15 +158,7 @@ public class MainActivity extends Activity {
 
     private void base(String title) { base(title, ""); }
 
-    private void showHome() {
-        base("Home", "Your pocket development environment.");
-        LinearLayout hero = column();
-        hero.setPadding(dp(18), dp(18), dp(18), dp(18));
-        android.graphics.drawable.GradientDrawable heroBg = new android.graphics.drawable.GradientDrawable(
-            android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
-            new int[]{0xFF174AAB, 0xFF3979E5});
-        heroBg.setCornerRadius(dp(20)); hero.setBackground(heroBg);
-        h    private void card(View child) {
+    private void card(View child) {
         LinearLayout wrap=column();wrap.setPadding(dp(15),dp(14),dp(15),dp(14));
         wrap.setBackground(shape(Color.WHITE,18,0xFFE5EAF1));wrap.setElevation(dp(1));
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.bottomMargin=dp(12);
@@ -185,7 +177,26 @@ public class MainActivity extends Activity {
         v.setLetterSpacing(.08f);return v;
     }
 
-       LinearLayout.LayoutParams op = new LinearLayout.LayoutParams(-1, -2); op.topMargin = dp(15);
+    private void showHome() {
+        base("Home", "Your pocket development environment.");
+        LinearLayout hero = column();
+        hero.setPadding(dp(18), dp(18), dp(18), dp(18));
+        android.graphics.drawable.GradientDrawable heroBg = new android.graphics.drawable.GradientDrawable(
+            android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
+            new int[]{0xFF174AAB, 0xFF3979E5});
+        heroBg.setCornerRadius(dp(20)); hero.setBackground(heroBg);
+        hero.addView(text("DROIDFORGE WORKSPACE", 10, 0xFFD9E8FF, true));
+        TextView headline = text("Build from your pocket.", 22, Color.WHITE, true);
+        LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(-1, -2); hp.topMargin = dp(9);
+        hero.addView(headline, hp);
+        TextView desc = text("Code, explore repositories and run cloud builds from Android.", 12, 0xFFEAF2FF, false);
+        desc.setLineSpacing(dp(2), 1f);
+        LinearLayout.LayoutParams dp0 = new LinearLayout.LayoutParams(-1, -2); dp0.topMargin = dp(5);
+        hero.addView(desc, dp0);
+        TextView open = text(workspaceUri == null ? "＋  Select project folder" : "✓  Project folder connected", 13, Color.WHITE, true);
+        open.setGravity(Gravity.CENTER); open.setPadding(dp(13), dp(12), dp(13), dp(12));
+        open.setBackground(shape(0xFF123D91, 12, 0));
+        LinearLayout.LayoutParams op = new LinearLayout.LayoutParams(-1, -2); op.topMargin = dp(15);
         hero.addView(open, op); open.setOnClickListener(v -> pickFolder());
         card(hero);
 
