@@ -257,3 +257,15 @@ Cloud Actions jobs are temporary. Model Library still stores a GGUF document ref
 - **Batch 90 — Regression polish:** bounded scans and policy helpers are covered by unit tests.
 
 Version 3.8.0 uses versionCode 20. Application ID and signing configuration are unchanged.
+
+
+## DroidForge 4.0.0 — Advanced IDE foundations (Batches 91–100)
+
+- Project-wide search & replace: bounded SAF scan of supported text files, preview/count before confirmation, depth/file/size limits. Writes directly to selected files; make a backup first.
+- Build output analyzer: paste Gradle/javac output and extract common error lines for triage. It does not run builds locally.
+- Existing editor tabs, outline, symbols, find/replace and go-to-line remain available.
+- Git history and compare remain available through GitHub API; no local Git staging/index is claimed.
+- Build execution still uses temporary GitHub Actions runners.
+- This release does not claim true multi-cursor, syntax-aware folding, native local Git, or a full language server.
+
+Version 4.0.0 uses versionCode 21. Package ID and signing configuration are unchanged.

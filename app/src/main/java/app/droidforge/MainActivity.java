@@ -325,6 +325,7 @@ public class MainActivity extends Activity {
         LinearLayout toolbar = row();
         toolbar.addView(text("PROJECT", 12, muted, true), new LinearLayout.LayoutParams(0, -2, 1));
         toolbar.addView(action("Search project", () -> promptProjectSearch()));
+        toolbar.addView(action("Replace in project", () -> showProjectSearchReplace()));
         toolbar.addView(action(fileSelectionMode ? "Cancel selection" : "Select", () -> { fileSelectionMode=!fileSelectionMode; selectedFileIds.clear(); showExplorer(currentFolder); }));
         toolbar.addView(action("★ Favorites", () -> showFavorites()));
         toolbar.addView(action("↻ Refresh", () -> renderFolderItems()));
@@ -2537,6 +2538,7 @@ public class MainActivity extends Activity {
     }
 
     private void showBuildSystem() {
+        content.addView(action("Analyze pasted build output",()->showBuildOutputAnalyzer()));
         base("Build System","Predefined Gradle tasks on a temporary GitHub Actions runner.");
         content.addView(text("Choose a task for the connected repository. Build logs and artifacts are available in Actions.",13,muted,false));
         content.addView(action("▶ Assemble Android debug APK",()->confirmCloudTask("android-build")));
@@ -2547,6 +2549,8 @@ public class MainActivity extends Activity {
         content.addView(action("View workflow history ↗",()->openGitHubWeb("https://github.com/"+githubRepository+"/actions")));
         content.addView(action("← Developer Studio",()->showDeveloperStudio()));
     }
+
+    private void showBuildOutputAnalyzer(){EditText logs=new EditText(this);logs.setHint("Paste Gradle / javac output here");logs.setMinLines(7);logs.setGravity(Gravity.TOP|Gravity.START);logs.setTypeface(Typeface.MONOSPACE);TextView result=text("Paste build output and choose Analyze.",12,ink,false);result.setTextIsSelectable(true);LinearLayout panel=column();panel.addView(logs);panel.addView(result);new AlertDialog.Builder(this).setTitle("Build output analyzer").setView(panel).setNegativeButton("Close",null).setPositiveButton("Analyze",(d,w)->result.setText(BuildErrorPolicy.summarize(logs.getText().toString(),100))).show();}
 
     private void showDiagnostics() {
         base("Debugging & Diagnostics","DroidForge application events.");
@@ -2732,6 +2736,13 @@ public class MainActivity extends Activity {
     private void scanProjectSymbols(Uri folder,String prefix,ArrayList<String> out,int depth){
         if(depth>8||out.size()>2000)return;Cursor c=null;try{String id=folder.equals(workspaceUri)?DocumentsContract.getTreeDocumentId(workspaceUri):DocumentsContract.getDocumentId(folder);Uri children=DocumentsContract.buildChildDocumentsUriUsingTree(workspaceUri,id);c=getContentResolver().query(children,new String[]{DocumentsContract.Document.COLUMN_DOCUMENT_ID,DocumentsContract.Document.COLUMN_DISPLAY_NAME,DocumentsContract.Document.COLUMN_MIME_TYPE},null,null,null);if(c==null)return;while(c.moveToNext()&&out.size()<2000){String childId=c.getString(0),name=c.getString(1),mime=c.getString(2);Uri child=DocumentsContract.buildDocumentUriUsingTree(workspaceUri,childId);if(DocumentsContract.Document.MIME_TYPE_DIR.equals(mime))scanProjectSymbols(child,prefix+name+"/",out,depth+1);else if(name.matches("(?i).+\\.(java|kt|py|js|ts|md)$")){try(InputStream in=getContentResolver().openInputStream(child)){if(in==null)continue;ByteArrayOutputStream bytes=new ByteArrayOutputStream();byte[] buffer=new byte[4096];int n,total=0;while((n=in.read(buffer))>0&&total<512*1024){bytes.write(buffer,0,n);total+=n;}for(String symbol:ProjectSymbolIndexPolicy.extract(bytes.toString("UTF-8")))out.add(prefix+name+": "+symbol);}}}}catch(Exception ignored){}finally{if(c!=null)c.close();}
     }
+
+    private void showProjectSearchReplace(){
+        if(workspaceUri==null){pickFolder();return;}LinearLayout panel=column();EditText find=new EditText(this);find.setSingleLine(true);find.setHint("Text to find");EditText replacement=new EditText(this);replacement.setSingleLine(true);replacement.setHint("Replace with");Switch matchCase=new Switch(this);matchCase.setText("Match case");panel.addView(find);panel.addView(replacement);panel.addView(matchCase);
+        new AlertDialog.Builder(this).setTitle("Project-wide search & replace").setMessage("Supported text files only. Maximum 120 files, 256 KiB each. Preview before applying. Make a backup first.").setView(panel).setNegativeButton("Cancel",null).setNeutralButton("Preview",(d,w)->{String needle=find.getText().toString();if(needle.isEmpty()){find.setError("Enter text to find");return;}ArrayList<ProjectSearchPolicy.Match> matches=new ArrayList<>();scanProjectMatches(workspaceUri,"",needle,matchCase.isChecked(),matches,0);new AlertDialog.Builder(this).setTitle(matches.size()+" matching files").setMessage(ProjectSearchPolicy.preview(matches,120)).setNegativeButton("Close",null).setPositiveButton("Replace all",(dd,ww)->new AlertDialog.Builder(this).setTitle("Confirm replacement").setMessage("Write changes to "+matches.size()+" files?").setNegativeButton("Cancel",null).setPositiveButton("Replace",(ddd,www)->applyProjectMatches(matches,needle,replacement.getText().toString(),matchCase.isChecked())).show()).show();}).show();
+    }
+    private void scanProjectMatches(Uri folder,String prefix,String needle,boolean matchCase,ArrayList<ProjectSearchPolicy.Match> matches,int depth){if(depth>7||matches.size()>=120)return;Cursor c=null;try{String id=folder.equals(workspaceUri)?DocumentsContract.getTreeDocumentId(workspaceUri):DocumentsContract.getDocumentId(folder);Uri children=DocumentsContract.buildChildDocumentsUriUsingTree(workspaceUri,id);c=getContentResolver().query(children,new String[]{DocumentsContract.Document.COLUMN_DOCUMENT_ID,DocumentsContract.Document.COLUMN_DISPLAY_NAME,DocumentsContract.Document.COLUMN_MIME_TYPE},null,null,null);if(c==null)return;while(c.moveToNext()&&matches.size()<120){String childId=c.getString(0),name=c.getString(1),mime=c.getString(2);Uri child=DocumentsContract.buildDocumentUriUsingTree(workspaceUri,childId);if(DocumentsContract.Document.MIME_TYPE_DIR.equals(mime))scanProjectMatches(child,prefix+name+"/",needle,matchCase,matches,depth+1);else if(name.matches("(?i).+\\.(java|kt|py|js|ts|json|xml|html|css|md|txt|gradle|properties|sh)$")){try(InputStream in=getContentResolver().openInputStream(child)){if(in==null)continue;ByteArrayOutputStream out=new ByteArrayOutputStream();byte[] buf=new byte[4096];int n,total=0;while((n=in.read(buf))>0&&total<262144){out.write(buf,0,n);total+=n;}if(total>=262144)continue;String value=out.toString("UTF-8");int count=ProjectSearchPolicy.count(value,needle,matchCase);if(count>0)matches.add(new ProjectSearchPolicy.Match(child,prefix+name,value,count));}}}}catch(Exception ignored){}finally{if(c!=null)c.close();}}
+    private void applyProjectMatches(ArrayList<ProjectSearchPolicy.Match> matches,String needle,String replacement,boolean matchCase){int changed=0,failed=0;for(ProjectSearchPolicy.Match match:matches){try{String next=ProjectSearchPolicy.replace(match.content,needle,replacement,matchCase);OutputStream out=getContentResolver().openOutputStream(match.uri,"wt");if(out==null)throw new IOException("Cannot write");out.write(next.getBytes("UTF-8"));out.flush();out.close();changed++;}catch(Exception e){failed++;}}new AlertDialog.Builder(this).setTitle("Replacement finished").setMessage("Updated files: "+changed+"\nFailed: "+failed).setPositiveButton("OK",null).show();}
 
     private void showModelLibrary() {
         base("Local AI Model Library","Manage a local GGUF file reference.");
