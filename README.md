@@ -269,3 +269,13 @@ Version 3.8.0 uses versionCode 20. Application ID and signing configuration are 
 - This release does not claim true multi-cursor, syntax-aware folding, native local Git, or a full language server.
 
 Version 4.0.0 uses versionCode 21. Package ID and signing configuration are unchanged.
+
+
+## DroidForge 4.1.0 — Split Compare (Batch 91 follow-up)
+
+- Added a read-only split comparison view for two open editor documents.
+- Shows both documents side by side in horizontally scrollable panes and reports differing line positions.
+- Comparison is a lightweight line-position summary, not a semantic diff or merge tool. It does not modify either document.
+- Existing project-wide search/replace and build output analyzer remain available.
+
+Version 4.1.0 uses versionCode 22. Package ID and signing configuration are unchanged.

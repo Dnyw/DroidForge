@@ -941,6 +941,7 @@ public class MainActivity extends Activity {
         LinearLayout thirdRow = row();
         thirdRow.addView(action("Snippets", () -> showCodeSnippets()), new LinearLayout.LayoutParams(0, -2, 1));
         thirdRow.addView(action("Go to line", () -> showGoToLine()), new LinearLayout.LayoutParams(0, -2, 1));
+        thirdRow.addView(action("Compare tabs", () -> showSplitCompare()), new LinearLayout.LayoutParams(0, -2, 1));
         tools.addView(thirdRow);
         LinearLayout fourthRow = row();
         fourthRow.addView(action("Indent", () -> indentSelection()), new LinearLayout.LayoutParams(0, -2, 1));
@@ -1011,6 +1012,60 @@ public class MainActivity extends Activity {
         });
         content.addView(action("←  Back to files", () -> confirmUnsaved(() ->
             showExplorer(currentFolder == null ? workspaceUri : currentFolder))));
+    }
+
+
+    private void showSplitCompare() {
+        if (openDocuments.size() < 2) {
+            Toast.makeText(this, "Open at least two files to compare them", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        final int leftIndex = Math.max(0, Math.min(activeDocument, openDocuments.size() - 1));
+        String[] choices = new String[openDocuments.size()];
+        for (int i = 0; i < openDocuments.size(); i++) {
+            EditorDocument doc = openDocuments.get(i);
+            choices[i] = (i == leftIndex ? "Current · " : "") + doc.name + (doc.text.equals(doc.savedText) ? "" : " *");
+        }
+        new AlertDialog.Builder(this).setTitle("Choose second document")
+            .setItems(choices, (dialog, which) -> {
+                if (which == leftIndex) return;
+                EditorDocument left = openDocuments.get(leftIndex);
+                EditorDocument right = openDocuments.get(which);
+                String leftText = leftIndex == activeDocument && editor != null ? editor.getText().toString() : left.text;
+                String rightText = right.text;
+                showSplitCompareResult(left.name, leftText, right.name, rightText);
+            }).setNegativeButton("Cancel", null).show();
+    }
+
+    private void showSplitCompareResult(String leftName, String leftText, String rightName, String rightText) {
+        String summary = EditorDiffPolicy.summary(leftText, rightText);
+        LinearLayout panel = column();
+        panel.setPadding(dp(8), dp(8), dp(8), dp(8));
+        panel.addView(text(summary, 12, muted, true));
+        HorizontalScrollView horizontal = new HorizontalScrollView(this);
+        LinearLayout panes = row();
+        panes.setGravity(Gravity.TOP);
+        panes.addView(createComparePane(leftName, leftText), new LinearLayout.LayoutParams(dp(300), -1));
+        panes.addView(createComparePane(rightName, rightText), new LinearLayout.LayoutParams(dp(300), -1));
+        horizontal.addView(panes);
+        panel.addView(horizontal, new LinearLayout.LayoutParams(-1, dp(420)));
+        new AlertDialog.Builder(this).setTitle("Split document comparison")
+            .setView(panel).setPositiveButton("Close", null).show();
+    }
+
+    private View createComparePane(String name, String value) {
+        LinearLayout pane = column();
+        pane.setPadding(dp(8), dp(8), dp(8), dp(8));
+        pane.setBackground(shape(0xFFF4F6FA, 10, line));
+        pane.addView(text(name, 12, ink, true));
+        ScrollView scroll = new ScrollView(this);
+        TextView body = text(value, 11, ink, false);
+        body.setTypeface(Typeface.MONOSPACE);
+        body.setTextIsSelectable(true);
+        body.setGravity(Gravity.TOP | Gravity.START);
+        scroll.addView(body);
+        pane.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        return pane;
     }
 
     private void applySyntaxHighlighting() {
