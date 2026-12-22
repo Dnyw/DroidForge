@@ -113,8 +113,8 @@ public class MainActivity extends Activity {
 
     private void base(String title, String subtitle) {
         editor=null; editorStatus=null; editorFileState=null; wrapControl=null;
-        root=column(); root.setBackgroundColor(0xFFF4F6FB);
-        root.setPadding(dp(16),dp(12),dp(16),dp(8));
+        root=column(); root.setBackgroundColor(0xFFF1F2F6);
+        root.setPadding(dp(17),dp(13),dp(17),dp(11));
         LinearLayout top=row(), brandGroup=row();
         TextView mark=text("D",19,Color.WHITE,true);mark.setGravity(Gravity.CENTER);
         mark.setBackground(shape(0xFF315FEA,14,0));mark.setPadding(dp(11),dp(9),dp(11),dp(9));
@@ -125,7 +125,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(-2,-2);bp.leftMargin=dp(11);
         brandGroup.addView(brandText,bp);top.addView(brandGroup,new LinearLayout.LayoutParams(0,-2,1));
         TextView settings=text("⚙",20,0xFF40516B,true);settings.setGravity(Gravity.CENTER);
-        settings.setBackground(shape(Color.WHITE,15,0xFFE0E6F0));
+        settings.setBackground(shape(Color.WHITE,18,0x00FFFFFF));
         settings.setMinimumWidth(dp(46));settings.setMinimumHeight(dp(46));
         settings.setContentDescription("Open settings");settings.setOnClickListener(v->showSettingsCenter());
         top.addView(settings);root.addView(top);
@@ -133,14 +133,14 @@ public class MainActivity extends Activity {
         pageHeading.addView(text(title,25,0xFF152238,true));
         TextView sub=text(subtitle,12,0xFF738198,false);sub.setLineSpacing(dp(3),1.05f);
         pageHeading.addView(sub);
-        LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(-1,-2);hp.topMargin=dp(19);hp.bottomMargin=dp(3);
+        LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(-1,-2);hp.topMargin=dp(22);hp.bottomMargin=dp(4);
         root.addView(pageHeading,hp);
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(false);scroll.setClipToPadding(false);
         scroll.setVerticalScrollBarEnabled(false);scroll.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
-        content=column();content.setPadding(0,dp(16),0,dp(24));scroll.addView(content);
+        content=column();content.setPadding(0,dp(18),0,dp(28));scroll.addView(content);
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout nav=row();nav.setGravity(Gravity.CENTER);nav.setPadding(dp(6),dp(6),dp(6),dp(6));
-        nav.setBackground(shape(Color.WHITE,20,0xFFE0E6F0));nav.setElevation(dp(7));
+        nav.setBackground(shape(Color.WHITE,25,0x00FFFFFF));nav.setElevation(dp(8));
         String[] labels={"⌂\\nHome","▤\\nFiles","◉\\nGitHub","☁\\nCloud"};
         Runnable[] jobs={()->showHome(),()->{if(workspaceUri==null)pickFolder();else showExplorer();},()->showGitHub(),()->showCloudWorkspace()};
         int selected=title.equals("Home")?0:(title.contains("Explorer")||title.contains("Editor")||title.contains("Files")?1:
@@ -152,7 +152,7 @@ public class MainActivity extends Activity {
             if(active)item.setBackground(shape(0xFFEDF2FF,14,0));
             nav.addView(item,new LinearLayout.LayoutParams(0,-2,1));item.setOnClickListener(v->jobs[index].run());
         }
-        LinearLayout.LayoutParams np=new LinearLayout.LayoutParams(-1,-2);np.topMargin=dp(9);root.addView(nav,np);
+        LinearLayout.LayoutParams np=new LinearLayout.LayoutParams(-1,-2);np.topMargin=dp(11);root.addView(nav,np);
         setContentView(root);
     }
 
@@ -160,15 +160,15 @@ public class MainActivity extends Activity {
 
     private void card(View child) {
         LinearLayout wrap=column();wrap.setPadding(dp(16),dp(15),dp(16),dp(15));
-        wrap.setBackground(shape(Color.WHITE,19,0xFFE3E9F2));wrap.setElevation(dp(2));
-        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.bottomMargin=dp(13);
+        wrap.setBackground(shape(Color.WHITE,25,0x00FFFFFF));wrap.setElevation(0);
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.bottomMargin=dp(15);
         wrap.addView(child);content.addView(wrap,p);
     }
 
     private TextView action(String label,Runnable run) {
-        TextView v=text(label,13,0xFF2459B8,true);v.setGravity(Gravity.CENTER_VERTICAL);
-        v.setMinHeight(dp(50));v.setPadding(dp(15),dp(12),dp(15),dp(12));
-        v.setBackground(shape(0xFFF1F5FF,14,0xFFE0E8F8));v.setOnClickListener(w->run.run());
+        TextView v=text(label,14,0xFF2459B8,true);v.setGravity(Gravity.CENTER_VERTICAL);
+        v.setMinHeight(dp(54));v.setPadding(dp(17),dp(13),dp(17),dp(13));
+        v.setBackground(shape(0xFFEFF3FC,17,0x00FFFFFF));v.setOnClickListener(w->run.run());
         return v;
     }
 
@@ -202,7 +202,7 @@ public class MainActivity extends Activity {
         android.graphics.drawable.GradientDrawable heroBg = new android.graphics.drawable.GradientDrawable(
             android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
             new int[]{0xFF174AAB, 0xFF3979E5});
-        heroBg.setCornerRadius(dp(20)); hero.setBackground(heroBg);
+        heroBg.setCornerRadius(dp(25)); hero.setBackground(heroBg);
         hero.addView(text("DROIDFORGE WORKSPACE", 10, 0xFFD9E8FF, true));
         TextView headline = text("Build from your pocket.", 22, Color.WHITE, true);
         LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(-1, -2); hp.topMargin = dp(9);
@@ -237,7 +237,7 @@ public class MainActivity extends Activity {
             for (int j=i;j<i+2;j++) {
                 final int index=j;
                 LinearLayout tile = column(); tile.setPadding(dp(13), dp(13), dp(12), dp(13));
-                tile.setBackground(shape(Color.WHITE, 16, 0xFFE4EAF2));
+                tile.setBackground(shape(Color.WHITE, 21, 0x00FFFFFF));
                 tile.addView(text(tiles[j][0], 20, 0xFF2864CF, true));
                 TextView name = text(tiles[j][1], 13, 0xFF1C2B40, true);
                 LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(-1, -2); np.topMargin = dp(7);
@@ -270,7 +270,7 @@ public class MainActivity extends Activity {
         for (int i = 0; i < metricData.length; i++) {
             LinearLayout metric = column();
             metric.setPadding(dp(12), dp(12), dp(10), dp(12));
-            metric.setBackground(shape(Color.WHITE, 15, 0xFFE2E8F1));
+            metric.setBackground(shape(Color.WHITE, 19, 0x00FFFFFF));
             metric.addView(text(metricData[i][0], 9, 0xFF7B899D, true));
             TextView value = text(metricData[i][1], 21, 0xFF1D4FC4, true);
             LinearLayout.LayoutParams vp = new LinearLayout.LayoutParams(-1, -2);
