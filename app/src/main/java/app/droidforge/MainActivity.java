@@ -112,103 +112,51 @@ public class MainActivity extends Activity {
     }
 
     private void base(String title, String subtitle) {
-        editor = null; editorStatus = null; editorFileState = null; wrapControl = null;
-        root = column();
-        root.setBackgroundColor(0xFFF4F6FA);
-        root.setPadding(dp(16), dp(12), dp(16), dp(8));
-
-        LinearLayout top = row();
-        LinearLayout brandGroup = row();
-        TextView mark = text("D", 17, Color.WHITE, true);
-        mark.setGravity(Gravity.CENTER);
-        mark.setBackground(shape(0xFF245EDB, 12, 0));
-        mark.setPadding(dp(9), dp(7), dp(9), dp(7));
+        editor=null; editorStatus=null; editorFileState=null; wrapControl=null;
+        root=column(); root.setBackgroundColor(0xFFF3F6FB);
+        root.setPadding(dp(16),dp(12),dp(16),dp(8));
+        LinearLayout top=row(), brandGroup=row();
+        TextView mark=text("D",18,Color.WHITE,true);mark.setGravity(Gravity.CENTER);
+        mark.setBackground(shape(0xFF245EDB,13,0));mark.setPadding(dp(10),dp(8),dp(10),dp(8));
         brandGroup.addView(mark);
-        LinearLayout brandText = column();
-        TextView brand = text("DroidForge", 17, 0xFF17263D, true);
-        TextView caption = text("ANDROID DEVELOPMENT STUDIO", 8, 0xFF8490A2, true);
-        brandText.addView(brand); brandText.addView(caption);
-        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-2, -2); bp.leftMargin = dp(9);
-        brandGroup.addView(brandText, bp);
-        top.addView(brandGroup, new LinearLayout.LayoutParams(0, -2, 1));
-        TextView settings = text("⚙", 20, 0xFF53647A, true);
-        settings.setGravity(Gravity.CENTER);
-        settings.setBackground(shape(Color.WHITE, 14, 0xFFE4E9F1));
-        settings.setPadding(dp(11), dp(8), dp(11), dp(8));
-        settings.setMinimumWidth(dp(44));
-        settings.setMinimumHeight(dp(44));
-        settings.setContentDescription("Open settings");
-        settings.setOnClickListener(v -> showSettingsCenter());
-        top.addView(settings);
-        root.addView(top);
-
-        TextView heading = text(title, 23, 0xFF17263D, true);
-        LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(-1, -2); hp.topMargin = dp(18);
-        root.addView(heading, hp);
-        TextView sub = text(subtitle, 12, 0xFF758399, false);
-        sub.setLineSpacing(dp(2), 1f);
-        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, -2); sp.topMargin = dp(4);
-        root.addView(sub, sp);
-
-        ScrollView scroll = new ScrollView(this);
-        scroll.setFillViewport(false);
-        scroll.setClipToPadding(false);
-        scroll.setVerticalScrollBarEnabled(false);
-        scroll.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
-        content = column(); content.setPadding(0, dp(16), 0, dp(22)); scroll.addView(content);
-        root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
-
-        LinearLayout nav = row();
-        nav.setGravity(Gravity.CENTER);
-        nav.setPadding(dp(5), dp(6), dp(5), dp(6));
-        nav.setBackground(shape(Color.WHITE, 19, 0xFFE2E8F0));
-        String[] labels = {"⌂  Home", "▤  Files", "◉  GitHub", "☁  Cloud"};
-        Runnable[] jobs = {
-            () -> showHome(),
-            () -> { if (workspaceUri == null) pickFolder(); else showExplorer(); },
-            () -> showGitHub(),
-            () -> showCloudWorkspace()
-        };
-        int selected = title.equals("Home") ? 0 :
-            (title.contains("Explorer") || title.contains("Editor") || title.contains("Files") ? 1 :
-            (title.contains("GitHub") || title.contains("Repository") || title.contains("Pull request") || title.contains("Issue") ? 2 :
-            (title.contains("Cloud") || title.contains("Build") || title.contains("Testing") ? 3 : -1)));
-        for (int i=0;i<labels.length;i++) {
-            final int index=i;
-            boolean active = selected == i;
-            TextView item = text(labels[i], 10, active ? 0xFF1D58C8 : 0xFF718096, true);
-            item.setGravity(Gravity.CENTER);
-            item.setPadding(dp(5), dp(11), dp(5), dp(11));
-            if (active) item.setBackground(shape(0xFFEAF1FF, 13, 0));
-            nav.addView(item, new LinearLayout.LayoutParams(0, -2, 1));
-            item.setOnClickListener(v -> jobs[index].run());
+        LinearLayout brandText=column();
+        brandText.addView(text("DroidForge",18,0xFF17263D,true));
+        brandText.addView(text("DEVELOPMENT STUDIO",9,0xFF8490A2,true));
+        LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(-2,-2);bp.leftMargin=dp(10);
+        brandGroup.addView(brandText,bp);top.addView(brandGroup,new LinearLayout.LayoutParams(0,-2,1));
+        TextView settings=text("⚙",20,0xFF53647A,true);settings.setGravity(Gravity.CENTER);
+        settings.setBackground(shape(Color.WHITE,14,0xFFE2E8F0));
+        settings.setMinimumWidth(dp(46));settings.setMinimumHeight(dp(46));
+        settings.setContentDescription("Open settings");settings.setOnClickListener(v->showSettingsCenter());
+        top.addView(settings);root.addView(top);
+        LinearLayout pageHeading=column();
+        pageHeading.addView(text(title,24,0xFF17263D,true));
+        TextView sub=text(subtitle,12,0xFF758399,false);sub.setLineSpacing(dp(2),1f);
+        pageHeading.addView(sub);
+        LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(-1,-2);hp.topMargin=dp(17);hp.bottomMargin=dp(2);
+        root.addView(pageHeading,hp);
+        ScrollView scroll=new ScrollView(this);scroll.setFillViewport(false);scroll.setClipToPadding(false);
+        scroll.setVerticalScrollBarEnabled(false);scroll.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
+        content=column();content.setPadding(0,dp(15),0,dp(22));scroll.addView(content);
+        root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        LinearLayout nav=row();nav.setGravity(Gravity.CENTER);nav.setPadding(dp(5),dp(5),dp(5),dp(5));
+        nav.setBackground(shape(Color.WHITE,18,0xFFE1E7F0));nav.setElevation(dp(5));
+        String[] labels={"⌂\\nHome","▤\\nFiles","◉\\nGitHub","☁\\nCloud"};
+        Runnable[] jobs={()->showHome(),()->{if(workspaceUri==null)pickFolder();else showExplorer();},()->showGitHub(),()->showCloudWorkspace()};
+        int selected=title.equals("Home")?0:(title.contains("Explorer")||title.contains("Editor")||title.contains("Files")?1:
+            (title.contains("GitHub")||title.contains("Repository")||title.contains("Pull request")||title.contains("Issue")?2:
+            (title.contains("Cloud")||title.contains("Build")||title.contains("Testing")?3:-1)));
+        for(int i=0;i<labels.length;i++){final int index=i;boolean active=selected==i;
+            TextView item=text(labels[i],10,active?0xFF1D58C8:0xFF8290A3,true);
+            item.setGravity(Gravity.CENTER);item.setMinHeight(dp(48));item.setPadding(dp(5),dp(5),dp(5),dp(5));
+            if(active)item.setBackground(shape(0xFFEAF1FF,13,0));
+            nav.addView(item,new LinearLayout.LayoutParams(0,-2,1));item.setOnClickListener(v->jobs[index].run());
         }
-        LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(-1, -2); np.topMargin = dp(8);
-        root.addView(nav, np);
+        LinearLayout.LayoutParams np=new LinearLayout.LayoutParams(-1,-2);np.topMargin=dp(8);root.addView(nav,np);
         setContentView(root);
     }
 
-    private void card(View child) {
-        LinearLayout wrap = column();
-        wrap.setPadding(dp(15), dp(14), dp(15), dp(14));
-        wrap.setBackground(shape(Color.WHITE, 18, 0xFFE5EAF1));
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
-        p.bottomMargin = dp(10);
-        wrap.addView(child);
-        content.addView(wrap, p);
-    }
-
-    private TextView action(String label, Runnable run) {
-        TextView v = text(label, 13, 0xFF2059BD, true);
-        v.setGravity(Gravity.CENTER_VERTICAL);
-        v.setMinHeight(dp(46));
-        v.setPadding(dp(13), dp(11), dp(13), dp(11));
-        v.setBackground(shape(0xFFF1F5FC, 12, 0xFFE5EBF4));
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
-        p.topMargin = dp(7);
-        v.setOnClickListener(w -> run.run());
-        return v;
-    }
+    private void base(String title) { base(title, ""); }
 
     private void showHome() {
         base("Home", "Your pocket development environment.");
@@ -218,18 +166,26 @@ public class MainActivity extends Activity {
             android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
             new int[]{0xFF174AAB, 0xFF3979E5});
         heroBg.setCornerRadius(dp(20)); hero.setBackground(heroBg);
-        hero.addView(text("DROIDFORGE WORKSPACE", 10, 0xFFD9E8FF, true));
-        TextView headline = text("Build from your pocket.", 22, Color.WHITE, true);
-        LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(-1, -2); hp.topMargin = dp(9);
-        hero.addView(headline, hp);
-        TextView desc = text("Code, explore repositories and run cloud builds from Android.", 12, 0xFFEAF2FF, false);
-        desc.setLineSpacing(dp(2), 1f);
-        LinearLayout.LayoutParams dp0 = new LinearLayout.LayoutParams(-1, -2); dp0.topMargin = dp(5);
-        hero.addView(desc, dp0);
-        TextView open = text(workspaceUri == null ? "＋  Select project folder" : "✓  Project folder connected", 13, Color.WHITE, true);
-        open.setGravity(Gravity.CENTER); open.setPadding(dp(13), dp(12), dp(13), dp(12));
-        open.setBackground(shape(0xFF123D91, 12, 0));
-        LinearLayout.LayoutParams op = new LinearLayout.LayoutParams(-1, -2); op.topMargin = dp(15);
+        h    private void card(View child) {
+        LinearLayout wrap=column();wrap.setPadding(dp(15),dp(14),dp(15),dp(14));
+        wrap.setBackground(shape(Color.WHITE,18,0xFFE5EAF1));wrap.setElevation(dp(1));
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.bottomMargin=dp(12);
+        wrap.addView(child);content.addView(wrap,p);
+    }
+
+    private TextView action(String label,Runnable run) {
+        TextView v=text(label,13,0xFF2459B8,true);v.setGravity(Gravity.CENTER_VERTICAL);
+        v.setMinHeight(dp(48));v.setPadding(dp(14),dp(11),dp(14),dp(11));
+        v.setBackground(shape(0xFFF3F6FC,13,0xFFE4EAF3));v.setOnClickListener(w->run.run());
+        return v;
+    }
+
+    private TextView sectionLabel(String value) {
+        TextView v=text(value.toUpperCase(java.util.Locale.ROOT),10,0xFF7B899D,true);
+        v.setLetterSpacing(.08f);return v;
+    }
+
+       LinearLayout.LayoutParams op = new LinearLayout.LayoutParams(-1, -2); op.topMargin = dp(15);
         hero.addView(open, op); open.setOnClickListener(v -> pickFolder());
         card(hero);
 
@@ -324,14 +280,21 @@ public class MainActivity extends Activity {
     private void showExplorer(Uri folder) {
         currentFolder = folder;
         base("File Explorer", "Manage your project files on this device.");
-        LinearLayout toolbar = row();
-        toolbar.addView(text("PROJECT", 12, muted, true), new LinearLayout.LayoutParams(0, -2, 1));
-        toolbar.addView(action("Search project", () -> promptProjectSearch()));
-        toolbar.addView(action("Replace in project", () -> showProjectSearchReplace()));
-        toolbar.addView(action(fileSelectionMode ? "Cancel selection" : "Select", () -> { fileSelectionMode=!fileSelectionMode; selectedFileIds.clear(); showExplorer(currentFolder); }));
-        toolbar.addView(action("★ Favorites", () -> showFavorites()));
-        toolbar.addView(action("↻ Refresh", () -> renderFolderItems()));
-        card(toolbar);
+        LinearLayout toolbar=column();toolbar.addView(sectionLabel("Project tools"));
+        LinearLayout toolRowOne=row();
+        TextView searchAction=action("⌕  Search project",()->promptProjectSearch());
+        TextView replaceAction=action("⇄  Replace",()->showProjectSearchReplace());
+        toolRowOne.addView(searchAction,new LinearLayout.LayoutParams(0,-2,1));
+        LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(0,-2,1);rp.leftMargin=dp(7);
+        toolRowOne.addView(replaceAction,rp);
+        LinearLayout toolRowTwo=row();
+        TextView selectAction=action(fileSelectionMode?"Cancel selection":"☑  Select",()->{fileSelectionMode=!fileSelectionMode;selectedFileIds.clear();showExplorer(currentFolder);});
+        TextView favAction=action("★  Favorites",()->showFavorites());
+        TextView refreshAction=action("↻  Refresh",()->renderFolderItems());
+        toolRowTwo.addView(selectAction,new LinearLayout.LayoutParams(0,-2,1));
+        LinearLayout.LayoutParams fp=new LinearLayout.LayoutParams(0,-2,1);fp.leftMargin=dp(7);toolRowTwo.addView(favAction,fp);
+        LinearLayout.LayoutParams xp=new LinearLayout.LayoutParams(0,-2,1);xp.leftMargin=dp(7);toolRowTwo.addView(refreshAction,xp);
+        toolbar.addView(toolRowOne);toolbar.addView(toolRowTwo);card(toolbar);
         LinearLayout options=row();
         Spinner sort=new Spinner(this);
         String[] sorts={"Name","Newest","Largest","Type"};
