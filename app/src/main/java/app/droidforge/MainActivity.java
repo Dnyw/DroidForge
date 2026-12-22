@@ -62,6 +62,8 @@ public class MainActivity extends Activity {
     private TextView githubRepoSummary;
     private final ArrayList<String> undoStack = new ArrayList<>();
     private final ArrayList<String> redoStack = new ArrayList<>();
+    private final java.util.LinkedHashMap<String, String> stagedGitFiles = new java.util.LinkedHashMap<>();
+    private final java.util.LinkedHashMap<String, String> stagedGitMessages = new java.util.LinkedHashMap<>();
     private final int bg = 0xFFF5F7FB, ink = 0xFF182230, muted = 0xFF687586;
     private final int blue = 0xFF315EFB, line = 0xFFE4E9F0;
 
@@ -943,6 +945,7 @@ public class MainActivity extends Activity {
         thirdRow.addView(action("Go to line", () -> showGoToLine()), new LinearLayout.LayoutParams(0, -2, 1));
         thirdRow.addView(action("Compare tabs", () -> showSplitCompare()), new LinearLayout.LayoutParams(0, -2, 1));
         thirdRow.addView(action("Multi-edit", () -> showMultiEdit()), new LinearLayout.LayoutParams(0, -2, 1));
+        thirdRow.addView(action("Stage", () -> stageCurrentDocument()), new LinearLayout.LayoutParams(0, -2, 1));
         tools.addView(thirdRow);
         LinearLayout fourthRow = row();
         fourthRow.addView(action("Indent", () -> indentSelection()), new LinearLayout.LayoutParams(0, -2, 1));
@@ -1436,6 +1439,7 @@ public class MainActivity extends Activity {
         githubTools.addView(action("↥  Commit / upload file", () -> commitGitHubFile()));
         githubTools.addView(action("⇄  Create pull request", () -> createGitHubPullRequest()));
         githubTools.addView(action("⇄  Compare branches / commits", () -> showGitHubCompareDialog()));
+        githubTools.addView(action("▣  Git staging & diff", () -> showGitStaging()));
         repoPanel.addView(githubTools);
         card(repoPanel);
 
@@ -1898,15 +1902,25 @@ public class MainActivity extends Activity {
                         .setMessage(error == null ? "Unknown error" : error).setPositiveButton("OK", null).show();
                     return;
                 }
-                TextView output = text(logs, 11, 0xFFE7EDF7, false);
-                output.setTypeface(Typeface.MONOSPACE);
-                output.setTextIsSelectable(true);
-                output.setPadding(dp(12), dp(12), dp(12), dp(12));
-                output.setBackgroundColor(0xFF172231);
-                ScrollView scroll = new ScrollView(MainActivity.this);
-                scroll.setFillViewport(true); scroll.addView(output);
-                new AlertDialog.Builder(MainActivity.this).setTitle("Job logs · " + jobId)
-                    .setView(scroll).setPositiveButton("Close", null).show();
+                LinearLayout logPanel=column();
+                ArrayList<String> errors=BuildErrorPolicy.extract(logs,30);
+                logPanel.addView(text("POTENTIAL ERRORS · "+errors.size(),11,muted,true));
+                java.util.regex.Pattern sourceRef=java.util.regex.Pattern.compile("([A-Za-z0-9_./-]+\\\\.(?:java|kt|xml|gradle|kts)):(\\\\d+)");
+                java.util.LinkedHashSet<String> links=new java.util.LinkedHashSet<>();
+                for(String issue:errors){
+                    java.util.regex.Matcher m=sourceRef.matcher(issue);
+                    if(m.find()){
+                        String path=m.group(1);int lineNo=1;try{lineNo=Integer.parseInt(m.group(2));}catch(Exception ignored){}
+                        String key=path+":"+lineNo;
+                        if(links.add(key)){final String url="https://github.com/"+githubRepository+"/blob/main/"+encodeGitHubPath(path)+"#L"+lineNo;logPanel.addView(action("Open "+key+" ↗",()->openGitHubWeb(url)));}
+                    }else{TextView t=text(issue,11,0xFFB3261E,false);t.setTypeface(Typeface.MONOSPACE);logPanel.addView(t);}
+                }
+                if(errors.isEmpty())logPanel.addView(text("No common compiler markers found.",12,muted,false));
+                TextView output=text(logs,10,0xFFE7EDF7,false);output.setTypeface(Typeface.MONOSPACE);output.setTextIsSelectable(true);
+                output.setPadding(dp(12),dp(12),dp(12),dp(12));output.setBackgroundColor(0xFF172231);
+                ScrollView scroll=new ScrollView(MainActivity.this);scroll.setFillViewport(true);scroll.addView(output);
+                logPanel.addView(action("Show full raw log",()->new AlertDialog.Builder(MainActivity.this).setTitle("Raw job log").setView(scroll).setPositiveButton("Close",null).show()));
+                new AlertDialog.Builder(MainActivity.this).setTitle("Job logs · "+jobId).setView(logPanel).setPositiveButton("Close",null).show();
             }
         }.execute();
     }
@@ -2640,6 +2654,7 @@ public class MainActivity extends Activity {
 
     private void showBuildSystem() {
         content.addView(action("Analyze pasted build output",()->showBuildOutputAnalyzer()));
+        content.addView(action("Inspect project build configuration",()->showBuildConfiguration()));
         base("Build System","Predefined Gradle tasks on a temporary GitHub Actions runner.");
         content.addView(text("Choose a task for the connected repository. Build logs and artifacts are available in Actions.",13,muted,false));
         content.addView(action("▶ Assemble Android debug APK",()->confirmCloudTask("android-build")));
@@ -2769,6 +2784,8 @@ public class MainActivity extends Activity {
         content.addView(action("Open project explorer",()->showExplorer()));
         content.addView(action("Open workspace dashboard",()->showWorkspaceCenter()));
         content.addView(action("Open app diagnostic log",()->showDiagnostics()));
+        content.addView(action("Inspect build configuration",()->showBuildConfiguration()));
+        content.addView(action("Git staging & diff",()->showGitStaging()));
         content.addView(action("Run unit tests on Actions",()->confirmCloudTask("unit-tests")));
         content.addView(action("← Developer Studio",()->showDeveloperStudio()));
     }
@@ -2842,8 +2859,61 @@ public class MainActivity extends Activity {
         if(workspaceUri==null){pickFolder();return;}LinearLayout panel=column();EditText find=new EditText(this);find.setSingleLine(true);find.setHint("Text to find");EditText replacement=new EditText(this);replacement.setSingleLine(true);replacement.setHint("Replace with");Switch matchCase=new Switch(this);matchCase.setText("Match case");panel.addView(find);panel.addView(replacement);panel.addView(matchCase);
         new AlertDialog.Builder(this).setTitle("Project-wide search & replace").setMessage("Supported text files only. Maximum 120 files, 256 KiB each. Preview before applying. Make a backup first.").setView(panel).setNegativeButton("Cancel",null).setNeutralButton("Preview",(d,w)->{String needle=find.getText().toString();if(needle.isEmpty()){find.setError("Enter text to find");return;}ArrayList<ProjectSearchPolicy.Match> matches=new ArrayList<>();scanProjectMatches(workspaceUri,"",needle,matchCase.isChecked(),matches,0);new AlertDialog.Builder(this).setTitle(matches.size()+" matching files").setMessage(ProjectSearchPolicy.preview(matches,120)).setNegativeButton("Close",null).setPositiveButton("Replace all",(dd,ww)->new AlertDialog.Builder(this).setTitle("Confirm replacement").setMessage("Write changes to "+matches.size()+" files?").setNegativeButton("Cancel",null).setPositiveButton("Replace",(ddd,www)->applyProjectMatches(matches,needle,replacement.getText().toString(),matchCase.isChecked())).show()).show();}).show();
     }
-    private void scanProjectMatches(Uri folder,String prefix,String needle,boolean matchCase,ArrayList<ProjectSearchPolicy.Match> matches,int depth){if(depth>7||matches.size()>=120)return;Cursor c=null;try{String id=folder.equals(workspaceUri)?DocumentsContract.getTreeDocumentId(workspaceUri):DocumentsContract.getDocumentId(folder);Uri children=DocumentsContract.buildChildDocumentsUriUsingTree(workspaceUri,id);c=getContentResolver().query(children,new String[]{DocumentsContract.Document.COLUMN_DOCUMENT_ID,DocumentsContract.Document.COLUMN_DISPLAY_NAME,DocumentsContract.Document.COLUMN_MIME_TYPE},null,null,null);if(c==null)return;while(c.moveToNext()&&matches.size()<120){String childId=c.getString(0),name=c.getString(1),mime=c.getString(2);Uri child=DocumentsContract.buildDocumentUriUsingTree(workspaceUri,childId);if(DocumentsContract.Document.MIME_TYPE_DIR.equals(mime))scanProjectMatches(child,prefix+name+"/",needle,matchCase,matches,depth+1);else if(name.matches("(?i).+\\.(java|kt|py|js|ts|json|xml|html|css|md|txt|gradle|properties|sh)$")){try(InputStream in=getContentResolver().openInputStream(child)){if(in==null)continue;ByteArrayOutputStream out=new ByteArrayOutputStream();byte[] buf=new byte[4096];int n,total=0;while((n=in.read(buf))>0&&total<262144){out.write(buf,0,n);total+=n;}if(total>=262144)continue;String value=out.toString("UTF-8");int count=ProjectSearchPolicy.count(value,needle,matchCase);if(count>0)matches.add(new ProjectSearchPolicy.Match(child,prefix+name,value,count));}}}}catch(Exception ignored){}finally{if(c!=null)c.close();}}
+    private void scanProjectMatches(Uri folder,String prefix,String needle,boolean matchCase,ArrayList<ProjectSearchPolicy.Match> matches,int depth){if(depth>7||matches.size()>=120)return;Cursor c=null;try{String id=folder.equals(workspaceUri)?DocumentsContract.getTreeDocumentId(workspaceUri):DocumentsContract.getDocumentId(folder);Uri children=DocumentsContract.buildChildDocumentsUriUsingTree(workspaceUri,id);c=getContentResolver().query(children,new String[]{DocumentsContract.Document.COLUMN_DOCUMENT_ID,DocumentsContract.Document.COLUMN_DISPLAY_NAME,DocumentsContract.Document.COLUMN_MIME_TYPE},null,null,null);if(c==null)return;while(c.moveToNext()&&matches.size()<120){String childId=c.getString(0),name=c.getString(1),mime=c.getString(2);Uri child=DocumentsContract.buildDocumentUriUsingTree(workspaceUri,childId);if(DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)){if(!ProjectSearchPolicy.isExcludedDirectory(name))scanProjectMatches(child,prefix+name+"/",needle,matchCase,matches,depth+1);}else if(ProjectSearchPolicy.isSupportedTextFile(name)){try(InputStream in=getContentResolver().openInputStream(child)){if(in==null)continue;ByteArrayOutputStream out=new ByteArrayOutputStream();byte[] buf=new byte[4096];int n,total=0;while((n=in.read(buf))>0&&total<262144){out.write(buf,0,n);total+=n;}if(total>=262144)continue;String value=out.toString("UTF-8");int count=ProjectSearchPolicy.count(value,needle,matchCase);if(count>0)matches.add(new ProjectSearchPolicy.Match(child,prefix+name,value,count));}}}}catch(Exception ignored){}finally{if(c!=null)c.close();}}
     private void applyProjectMatches(ArrayList<ProjectSearchPolicy.Match> matches,String needle,String replacement,boolean matchCase){int changed=0,failed=0;for(ProjectSearchPolicy.Match match:matches){try{String next=ProjectSearchPolicy.replace(match.content,needle,replacement,matchCase);OutputStream out=getContentResolver().openOutputStream(match.uri,"wt");if(out==null)throw new IOException("Cannot write");out.write(next.getBytes("UTF-8"));out.flush();out.close();changed++;}catch(Exception e){failed++;}}new AlertDialog.Builder(this).setTitle("Replacement finished").setMessage("Updated files: "+changed+"\nFailed: "+failed).setPositiveButton("OK",null).show();}
+
+
+    private void stageCurrentDocument(){
+        if(editor==null||activeDocument<0||activeDocument>=openDocuments.size()){Toast.makeText(this,"Open a document first",Toast.LENGTH_SHORT).show();return;}
+        EditorDocument doc=openDocuments.get(activeDocument);
+        EditText path=new EditText(this);path.setSingleLine(true);path.setText(doc.name);path.setHint("Repository-relative path");
+        EditText message=new EditText(this);message.setSingleLine(true);message.setText("Update "+doc.name);
+        LinearLayout panel=column();panel.addView(text("Repository path",12,muted,true));panel.addView(path);panel.addView(text("Commit message",12,muted,true));panel.addView(message);
+        new AlertDialog.Builder(this).setTitle("Stage current file").setView(panel).setNegativeButton("Cancel",null).setPositiveButton("Stage",(d,w)->{
+            String p=path.getText().toString().trim(),m=message.getText().toString().trim();
+            if(p.isEmpty()||p.startsWith("/")||p.contains("..")||m.isEmpty()){path.setError("Use a safe relative path and commit message");return;}
+            stagedGitFiles.put(p,editor.getText().toString());stagedGitMessages.put(p,m);
+            recordDiagnostic("Staged repository file: "+p);Toast.makeText(this,"Staged "+p,Toast.LENGTH_SHORT).show();showGitStaging();
+        }).show();
+    }
+    private void showGitStaging(){
+        base("Git Staging & Diff","Review staged editor snapshots before sending them to GitHub.");
+        if(stagedGitFiles.isEmpty())content.addView(text("No staged files. Open a document and use Stage in the editor toolbar.",13,muted,false));
+        for(String path:new ArrayList<>(stagedGitFiles.keySet())){
+            LinearLayout item=column();item.addView(text(path,14,ink,true));item.addView(text(stagedGitMessages.get(path),11,muted,false));
+            item.addView(action("View staged content",()->{TextView view=text(stagedGitFiles.get(path),11,0xFFE7EDF7,false);view.setTypeface(Typeface.MONOSPACE);view.setTextIsSelectable(true);view.setPadding(dp(12),dp(12),dp(12),dp(12));view.setBackgroundColor(0xFF172231);new AlertDialog.Builder(this).setTitle("Staged · "+path).setView(view).setPositiveButton("Close",null).show();}));
+            item.addView(action("Remove from staging",()->{stagedGitFiles.remove(path);stagedGitMessages.remove(path);showGitStaging();}));card(item);
+        }
+        content.addView(text("Commit target: main. Each staged file is uploaded as its own GitHub Contents API commit. This is not a local .git index.",11,muted,false));
+        content.addView(action("Commit all staged files",()->{
+            if(stagedGitFiles.isEmpty())return;if(getGitHubToken()==null){connectGitHubToken();return;}
+            new AlertDialog.Builder(this).setTitle("Commit "+stagedGitFiles.size()+" file(s)?").setMessage("Each file creates a separate commit on main in "+githubRepository+".")
+            .setNegativeButton("Cancel",null).setPositiveButton("Commit",(d,w)->{for(String path:new ArrayList<>(stagedGitFiles.keySet())){String payload=path+"\\n"+stagedGitMessages.get(path)+"\\n"+stagedGitFiles.get(path);new GitHubWriteTask("FILE","https://api.github.com/repos/"+githubRepository+"/contents/"+encodeGitHubPath(path),payload,"Staged file: "+path).execute();}}).show();
+        }));
+        content.addView(action("Clear staging queue",()->{stagedGitFiles.clear();stagedGitMessages.clear();showGitStaging();}));
+        content.addView(action("← GitHub",()->showGitHub()));
+    }
+    private String readWorkspaceRootFile(String wanted){
+        if(workspaceUri==null)return null;Cursor c=null;
+        try{String id=DocumentsContract.getTreeDocumentId(workspaceUri);Uri children=DocumentsContract.buildChildDocumentsUriUsingTree(workspaceUri,id);
+            c=getContentResolver().query(children,new String[]{DocumentsContract.Document.COLUMN_DOCUMENT_ID,DocumentsContract.Document.COLUMN_DISPLAY_NAME,DocumentsContract.Document.COLUMN_MIME_TYPE},null,null,null);
+            if(c!=null)while(c.moveToNext())if(wanted.equals(c.getString(1))&&!DocumentsContract.Document.MIME_TYPE_DIR.equals(c.getString(2))){
+                Uri u=DocumentsContract.buildDocumentUriUsingTree(workspaceUri,c.getString(0));
+                try(InputStream in=getContentResolver().openInputStream(u)){if(in==null)return null;ByteArrayOutputStream out=new ByteArrayOutputStream();byte[] b=new byte[4096];int n,total=0;while((n=in.read(b))!=-1&&total<262144){out.write(b,0,n);total+=n;}return out.toString("UTF-8");}
+            }
+        }catch(Exception ignored){}finally{if(c!=null)c.close();}return null;
+    }
+    private void showBuildConfiguration(){
+        base("Build Configuration","Read-only overview of common Android / Gradle project settings.");
+        if(workspaceUri==null){content.addView(text("Select a project folder to inspect its build files.",13,muted,false));content.addView(action("Choose project folder",()->pickFolder()));return;}
+        String gradle=readWorkspaceRootFile("build.gradle");if(gradle==null)gradle=readWorkspaceRootFile("build.gradle.kts");
+        String settings=readWorkspaceRootFile("settings.gradle");if(settings==null)settings=readWorkspaceRootFile("settings.gradle.kts");
+        String props=readWorkspaceRootFile("gradle.properties");String wrapper=readWorkspaceRootFile("gradle-wrapper.properties");
+        TextView overview=text(BuildConfigPolicy.summarize(gradle,settings,props,wrapper,null),12,ink,false);overview.setTextIsSelectable(true);card(overview);
+        content.addView(text("Reads root files only. App-module Gradle configuration may differ.",11,muted,false));
+        content.addView(action("Open project explorer",()->showExplorer()));content.addView(action("Run dependency report",()->confirmCloudTask("dependency-report")));
+        content.addView(action("← Build System",()->showBuildSystem()));
+    }
 
     private void showModelLibrary() {
         base("Local AI Model Library","Manage a local GGUF file reference.");
@@ -2904,13 +2974,17 @@ public class MainActivity extends Activity {
     }
 
     private void showPluginManager() {
-        base("Plugin Manager","Built-in capability switches · isolated from executable third-party code.");
-        String[] ids={"git_tools","project_agent","template_pack","model_library","cloud_tasks"};
-        String[] labels={"GitHub tools","Project Agent","Template pack","GGUF model library","Cloud build tasks"};
-        String[] details={"Repository, issue and pull request screens","Local project inventory and static analysis","Starter project files","Model URI management only","Predefined GitHub Actions workflows"};
+        base("Plugin Manager","Built-in capability registry · no arbitrary code execution.");
         android.content.SharedPreferences p=getSharedPreferences("droidforge_plugins",MODE_PRIVATE);
-        for(int i=0;i<ids.length;i++){final String id=ids[i];LinearLayout item=column();item.addView(text(labels[i],15,ink,true));item.addView(text(details[i],12,muted,false));Switch sw=new Switch(this);sw.setChecked(p.getBoolean(id,true));sw.setOnCheckedChangeListener((b,v)->p.edit().putBoolean(id,v).apply());item.addView(sw);card(item);}
-        content.addView(text("This manager toggles visibility/availability flags for built-in modules. It does not download or execute arbitrary plugin APKs or scripts.",12,muted,false));
+        for(int i=0;i<DroidForgeModuleRegistry.size();i++){
+            final String id=DroidForgeModuleRegistry.idAt(i);
+            LinearLayout item=column();item.addView(text(DroidForgeModuleRegistry.labelAt(i),15,ink,true));
+            item.addView(text(DroidForgeModuleRegistry.descriptionAt(i),12,muted,false));
+            Switch sw=new Switch(this);sw.setChecked(p.getBoolean(id,true));
+            sw.setOnCheckedChangeListener((button,enabled)->{p.edit().putBoolean(id,enabled).apply();recordDiagnostic("Module "+id+" "+(enabled?"enabled":"disabled"));});
+            item.addView(sw);card(item);
+        }
+        content.addView(text("The registry exposes built-in DroidForge modules only. It does not download or execute arbitrary APKs, JARs or scripts.",12,muted,false));
         content.addView(action("← Developer Studio",()->showDeveloperStudio()));
     }
 

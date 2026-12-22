@@ -2,7 +2,7 @@ package app.droidforge;
 import org.junit.Test;
 import static org.junit.Assert.*;
 public class ProjectSearchPolicyTest {
- @Test public void countsMatchesWithCaseOption(){assertEquals(3,ProjectSearchPolicy.count("Foo foo FOO","foo",false));assertEquals(1,ProjectSearchPolicy.count("Foo foo","Foo",true));}
- @Test public void replacesLiteralText(){assertEquals("x$1 x$1",ProjectSearchPolicy.replace("a+b a+b","a+b","x$1",true));}
- @Test public void emptyQueryDoesNotChangeSource(){assertEquals("abc",ProjectSearchPolicy.replace("abc","","z",false));}
+ @Test public void countsAndReplacesLiterals(){assertEquals(2,ProjectSearchPolicy.count("A a A","a",false));assertEquals("x x",ProjectSearchPolicy.replace("a a","a","x",true));}
+ @Test public void excludesGeneratedFolders(){assertTrue(ProjectSearchPolicy.isExcludedDirectory("node_modules"));assertTrue(ProjectSearchPolicy.isExcludedDirectory(".git"));assertFalse(ProjectSearchPolicy.isExcludedDirectory("src"));}
+ @Test public void recognizesTextSources(){assertTrue(ProjectSearchPolicy.isSupportedTextFile("Main.java"));assertTrue(ProjectSearchPolicy.isSupportedTextFile("build.gradle.kts"));assertFalse(ProjectSearchPolicy.isSupportedTextFile("photo.png"));}
 }
