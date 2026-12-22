@@ -172,6 +172,24 @@ public class MainActivity extends Activity {
         return v;
     }
 
+    private void addEditorToolStrip(LinearLayout parent, LinearLayout strip) {
+        // Keep editor actions at readable touch widths; let the user swipe each tool row.
+        for (int i = 0; i < strip.getChildCount(); i++) {
+            View child = strip.getChildAt(i);
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, -2);
+            p.rightMargin = dp(6);
+            child.setLayoutParams(p);
+        }
+        HorizontalScrollView scroll = new HorizontalScrollView(this);
+        scroll.setHorizontalScrollBarEnabled(false);
+        scroll.setFillViewport(false);
+        scroll.setClipToPadding(false);
+        scroll.addView(strip, new HorizontalScrollView.LayoutParams(-2, -2));
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, -2);
+        sp.topMargin = dp(3);
+        parent.addView(scroll, sp);
+    }
+
     private TextView sectionLabel(String value) {
         TextView v=text(value.toUpperCase(java.util.Locale.ROOT),10,0xFF7B899D,true);
         v.setLetterSpacing(.08f);return v;
@@ -242,6 +260,32 @@ public class MainActivity extends Activity {
         status.addView(text("Local GGUF  ·  " + (selectedModelUri == null ? "Not selected" : "Reference saved"), 12, ink, false));
         card(status);
 
+        // Compact dashboard metrics make the workspace state scannable at phone width.
+        LinearLayout metrics = row();
+        String[][] metricData = {
+            {"OPEN TABS", String.valueOf(openDocuments.size()), "Editor"},
+            {"UNSAVED", String.valueOf(countDirtyDocuments()), "Changes"},
+            {"PROJECT", workspaceUri == null ? "—" : "OK", "Folder"}
+        };
+        for (int i = 0; i < metricData.length; i++) {
+            LinearLayout metric = column();
+            metric.setPadding(dp(12), dp(12), dp(10), dp(12));
+            metric.setBackground(shape(Color.WHITE, 15, 0xFFE2E8F1));
+            metric.addView(text(metricData[i][0], 9, 0xFF7B899D, true));
+            TextView value = text(metricData[i][1], 21, 0xFF1D4FC4, true);
+            LinearLayout.LayoutParams vp = new LinearLayout.LayoutParams(-1, -2);
+            vp.topMargin = dp(4);
+            metric.addView(value, vp);
+            metric.addView(text(metricData[i][2], 10, 0xFF7B899D, false));
+            LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(0, -2, 1);
+            if (i > 0) mp.leftMargin = dp(7);
+            metrics.addView(metric, mp);
+        }
+        LinearLayout.LayoutParams metricParams = new LinearLayout.LayoutParams(-1, -2);
+        metricParams.bottomMargin = dp(12);
+        content.addView(metrics, metricParams);
+
+        content.addView(text("QUICK ACCESS", 10, 0xFF7B899D, true));
         content.addView(action("▦  Open Developer Studio", () -> showDeveloperStudio()));
         content.addView(action("✓  Testing & Quality Center", () -> showTestingCenter()));
         content.addView(action("⌘  Workspace Command Center", () -> showWorkspaceCenter()));
@@ -905,7 +949,7 @@ public class MainActivity extends Activity {
         firstRow.addView(action("A+", () -> changeEditorFont(1)));
         wrapControl = action(wordWrap ? "Wrap: On" : "Wrap: Off", () -> toggleWordWrap());
         firstRow.addView(wrapControl);
-        tools.addView(firstRow);
+        addEditorToolStrip(tools, firstRow);
         LinearLayout secondRow = row();
         secondRow.addView(action("Find", () -> showFindReplace()), new LinearLayout.LayoutParams(0, -2, 1));
         secondRow.addView(action("Complete", () -> showAutocomplete()), new LinearLayout.LayoutParams(0, -2, 1));
@@ -913,29 +957,29 @@ public class MainActivity extends Activity {
         secondRow.addView(action("Symbols", () -> showEditorSymbols()), new LinearLayout.LayoutParams(0, -2, 1));
         secondRow.addView(action("Problems", () -> showProblems()), new LinearLayout.LayoutParams(0, -2, 1));
         secondRow.addView(action("Save", () -> saveFile()), new LinearLayout.LayoutParams(0, -2, 1));
-        tools.addView(secondRow);
+        addEditorToolStrip(tools, secondRow);
         LinearLayout thirdRow = row();
         thirdRow.addView(action("Snippets", () -> showCodeSnippets()), new LinearLayout.LayoutParams(0, -2, 1));
         thirdRow.addView(action("Go to line", () -> showGoToLine()), new LinearLayout.LayoutParams(0, -2, 1));
         thirdRow.addView(action("Compare tabs", () -> showSplitCompare()), new LinearLayout.LayoutParams(0, -2, 1));
         thirdRow.addView(action("Multi-edit", () -> showMultiEdit()), new LinearLayout.LayoutParams(0, -2, 1));
         thirdRow.addView(action("Stage", () -> stageCurrentDocument()), new LinearLayout.LayoutParams(0, -2, 1));
-        tools.addView(thirdRow);
+        addEditorToolStrip(tools, thirdRow);
         LinearLayout fourthRow = row();
         fourthRow.addView(action("Indent", () -> indentSelection()), new LinearLayout.LayoutParams(0, -2, 1));
         fourthRow.addView(action("Unindent", () -> unindentSelection()), new LinearLayout.LayoutParams(0, -2, 1));
         fourthRow.addView(action("Duplicate line", () -> duplicateCurrentLine()), new LinearLayout.LayoutParams(0, -2, 1));
         fourthRow.addView(action("Select all", () -> { if (editor != null) editor.selectAll(); }), new LinearLayout.LayoutParams(0, -2, 1));
-        tools.addView(fourthRow);
+        addEditorToolStrip(tools, fourthRow);
         LinearLayout fifthRow = row();
         fifthRow.addView(action("Match bracket", () -> matchEditorBracket()), new LinearLayout.LayoutParams(0, -2, 1));
         fifthRow.addView(action("Comment", () -> toggleEditorComment()), new LinearLayout.LayoutParams(0, -2, 1));
         fifthRow.addView(action("Trim spaces", () -> trimEditorWhitespace()), new LinearLayout.LayoutParams(0, -2, 1));
-        tools.addView(fifthRow);
+        addEditorToolStrip(tools, fifthRow);
         LinearLayout sixthRow = row();
         sixthRow.addView(action("Move line ↑", () -> moveEditorLine(-1)), new LinearLayout.LayoutParams(0, -2, 1));
         sixthRow.addView(action("Move line ↓", () -> moveEditorLine(1)), new LinearLayout.LayoutParams(0, -2, 1));
-        tools.addView(sixthRow);
+        addEditorToolStrip(tools, sixthRow);
         card(tools);
 
         editor = new EditText(this);
