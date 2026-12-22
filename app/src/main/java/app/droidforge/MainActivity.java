@@ -2456,10 +2456,13 @@ public class MainActivity extends Activity {
         tools.addView(action("⌘ Commands",()->showTerminalCommandPalette(input)));
         tools.addView(action("History",()->showTerminalHistory(input,prefs)));
         tools.addView(action("Tasks",()->showTerminalTasks()));
+        tools.addView(action("Search output",()->showTerminalOutputSearch(output)));
+        tools.addView(action("Copy output",()->copyTerminalOutput(output)));
         content.addView(tools);
         LinearLayout tools2=row();
         tools2.addView(action("Build logs",()->openGitHubWeb("https://github.com/"+githubRepository+"/actions")));
         tools2.addView(action("Settings",()->showTerminalSettings()));
+        tools2.addView(action("Run batch",()->showTerminalBatchDialog(input,output,scroll,prefs)));
         tools2.addView(action("Clear",()->{output.setText("");prefs.edit().putString("session_"+terminalActiveTab,"").apply();}));
         content.addView(tools2);
         load.run();
@@ -2495,6 +2498,16 @@ public class MainActivity extends Activity {
         String line="$ "+cmd+"\n"+result+"\n\n";output.append(line);
         String value=output.getText().toString();if(value.length()>24000)value=value.substring(value.length()-20000);
         prefs.edit().putString("session_"+terminalActiveTab,value).apply();recordDiagnostic("Console command: "+TerminalPolicy.commandName(cmd));
+    }
+    private void showTerminalOutputSearch(TextView output){
+        EditText query=new EditText(this);query.setSingleLine(true);query.setHint("Find text in terminal output");LinearLayout panel=column();panel.addView(query);TextView matches=text("",12,ink,false);matches.setTextIsSelectable(true);panel.addView(matches);
+        query.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int st,int c,int a){}public void onTextChanged(CharSequence s,int st,int before,int count){matches.setText(TerminalOutputPolicy.search(output.getText().toString(),s.toString(),80));}public void afterTextChanged(Editable e){}});
+        new AlertDialog.Builder(this).setTitle("Search terminal output").setView(panel).setPositiveButton("Close",null).show();
+    }
+    private void copyTerminalOutput(TextView output){String value=output.getText().toString();if(value.isEmpty()){Toast.makeText(this,"No terminal output",Toast.LENGTH_SHORT).show();return;}android.content.ClipboardManager cb=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);cb.setPrimaryClip(android.content.ClipData.newPlainText("DroidForge terminal output",value));Toast.makeText(this,"Terminal output copied",Toast.LENGTH_SHORT).show();}
+    private void showTerminalBatchDialog(EditText input,TextView output,ScrollView scroll,android.content.SharedPreferences prefs){
+        EditText batch=new EditText(this);batch.setHint("help\\ninfo\\npwd");batch.setMinLines(4);batch.setGravity(Gravity.TOP|Gravity.START);
+        new AlertDialog.Builder(this).setTitle("Safe command batch").setMessage("One allowlisted command per line. Maximum 20 commands; unsupported lines are skipped.").setView(batch).setNegativeButton("Cancel",null).setPositiveButton("Run",(d,w)->{String[] lines=batch.getText().toString().split("\\r?\\n");int ran=0,skipped=0;for(String raw:lines){String command=raw.trim();if(command.isEmpty())continue;if(ran+skipped>=20){skipped++;continue;}if(!TerminalPolicy.isSupported(command)){appendTerminalOutput(output,command,"Skipped: command is not allowlisted.",prefs);skipped++;continue;}input.setText(command);executeTerminalCommand(input,output,scroll,prefs);ran++;}Toast.makeText(this,"Batch finished · "+ran+" accepted · "+skipped+" skipped",Toast.LENGTH_LONG).show();}).show();
     }
     private void showTerminalCommandPalette(EditText input){
         String[] commands={"help","pwd","ls","find ","info","env","set KEY=VALUE","unset KEY","history","tasks","run android-build","doctor","clear"};
@@ -2706,8 +2719,18 @@ public class MainActivity extends Activity {
             report.append("\n\nScope: filename and text heuristics only; no AST, compiler or generative reasoning.");
             TextView result=text(report.toString(),12,ink,false);result.setTextIsSelectable(true);card(result);recordDiagnostic("Project Agent scan completed: "+files.size()+" files");
         }));
+        content.addView(action("Build project symbol index",()->showProjectSymbolIndex()));
         content.addView(action("Open project explorer",()->showExplorer()));
         content.addView(action("← Developer Studio",()->showDeveloperStudio()));
+    }
+
+    private void showProjectSymbolIndex(){
+        base("Project Symbol Index","Search common declarations across readable project source files.");EditText query=new EditText(this);query.setSingleLine(true);query.setHint("Search symbol name");content.addView(query);TextView results=text("Choose Build / refresh index to scan the selected workspace.",12,ink,false);results.setTextIsSelectable(true);card(results);
+        content.addView(action("Build / refresh index",()->{if(workspaceUri==null){results.setText("Select a project folder first.");return;}ArrayList<String> entries=new ArrayList<>();scanProjectSymbols(workspaceUri,"",entries,0);org.json.JSONArray arr=new org.json.JSONArray();for(String e:entries)arr.put(e);getSharedPreferences("droidforge_symbol_index",MODE_PRIVATE).edit().putString("items",arr.toString()).apply();results.setText(ProjectSymbolIndexPolicy.search(entries,query.getText().toString(),200)+"\n\nIndexed entries: "+entries.size());}));
+        query.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int st,int c,int a){}public void onTextChanged(CharSequence s,int st,int before,int count){ArrayList<String> entries=new ArrayList<>();try{org.json.JSONArray arr=new org.json.JSONArray(getSharedPreferences("droidforge_symbol_index",MODE_PRIVATE).getString("items","[]"));for(int i=0;i<arr.length();i++)entries.add(arr.optString(i));}catch(Exception ignored){}results.setText(ProjectSymbolIndexPolicy.search(entries,s.toString(),200));}public void afterTextChanged(Editable e){}});content.addView(action("← Project Agent",()->showProjectAgent()));
+    }
+    private void scanProjectSymbols(Uri folder,String prefix,ArrayList<String> out,int depth){
+        if(depth>8||out.size()>2000)return;Cursor c=null;try{String id=DocumentsContract.getDocumentId(folder);Uri children=DocumentsContract.buildChildDocumentsUriUsingTree(workspaceUri,id);c=getContentResolver().query(children,new String[]{DocumentsContract.Document.COLUMN_DOCUMENT_ID,DocumentsContract.Document.COLUMN_DISPLAY_NAME,DocumentsContract.Document.COLUMN_MIME_TYPE},null,null,null);if(c==null)return;while(c.moveToNext()&&out.size()<2000){String childId=c.getString(0),name=c.getString(1),mime=c.getString(2);Uri child=DocumentsContract.buildDocumentUriUsingTree(workspaceUri,childId);if(DocumentsContract.Document.MIME_TYPE_DIR.equals(mime))scanProjectSymbols(child,prefix+name+"/",out,depth+1);else if(name.matches("(?i).+\\.(java|kt|py|js|ts|md)$")){try(InputStream in=getContentResolver().openInputStream(child)){if(in==null)continue;ByteArrayOutputStream bytes=new ByteArrayOutputStream();byte[] buffer=new byte[4096];int n,total=0;while((n=in.read(buffer))>0&&total<512*1024){bytes.write(buffer,0,n);total+=n;}for(String symbol:ProjectSymbolIndexPolicy.extract(bytes.toString("UTF-8")))out.add(prefix+name+": "+symbol);}}}}catch(Exception ignored){}finally{if(c!=null)c.close();}
     }
 
     private void showModelLibrary() {

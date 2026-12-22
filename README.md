@@ -241,3 +241,19 @@ Cloud Actions jobs are temporary. Model Library still stores a GGUF document ref
 - Safe predefined task runner: `run environment`, `run android-build`, `run unit-tests`, `run android-lint`, `run dependency-report`, and `run project-audit`.
 - `doctor` checks project selection, repository configuration, locally stored GitHub credential presence, and the temporary-runner model.
 - Build-log shortcut opens the repository's GitHub Actions page. The console remains an allowlisted project console, not a general Linux shell; no arbitrary shell, root, or package-install commands are executed.
+
+
+## DroidForge 3.8.0 — IDE & Terminal Workflow (Batches 81–90)
+
+- **Batch 81 — Safe command batches:** run up to 20 allowlisted local console commands, one per line. Unsupported commands are skipped; this is not shell scripting.
+- **Batch 82 — Terminal output tools:** search displayed output and copy it to the Android clipboard.
+- **Batch 83 — File operations:** existing SAF bulk operations remain provider-dependent and report individual failures; no background queue or cancellation is claimed.
+- **Batch 84 — Editor navigation:** existing editor navigation and selection tools remain; true multi-cursor editing is not included.
+- **Batch 85 — Folding:** code folding is not advertised as implemented in this release.
+- **Batch 86 — Project symbol index:** recursively scans common Java/Kotlin/Python/JavaScript/TypeScript/Markdown files with bounded depth, file size and result count; regex-based symbol discovery only.
+- **Batch 87 — Git staging:** no local Git index is maintained; GitHub API file commits remain the supported remote workflow.
+- **Batch 88 — Git history:** existing commit and compare views remain available.
+- **Batch 89 — Build notifications:** workflow status is still inspected in GitHub Actions; no background push notification service is claimed.
+- **Batch 90 — Regression polish:** bounded scans and policy helpers are covered by unit tests.
+
+Version 3.8.0 uses versionCode 20. Application ID and signing configuration are unchanged.
