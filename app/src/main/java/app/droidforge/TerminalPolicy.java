@@ -32,7 +32,7 @@ public final class TerminalPolicy {
     }
     public static String serializeVariables(LinkedHashMap<String,String> vars) {
         StringBuilder b=new StringBuilder();
-        for(java.util.Map.Entry<String,String> e:vars.entrySet())b.append(e.getKey()).append('=').append(e.getValue().replace("\\n"," ")).append('\\n');
+        for(java.util.Map.Entry<String,String> e:vars.entrySet()) b.append(e.getKey()).append('=').append(e.getValue().replace("\\n"," ")).append(10);
         return b.toString();
     }
     public static List<String> appendHistory(List<String> history,String command,int limit) {
