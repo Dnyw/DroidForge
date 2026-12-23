@@ -114,7 +114,7 @@ public class MainActivity extends Activity {
     private void base(String title, String subtitle) {
         editor=null; editorStatus=null; editorFileState=null; wrapControl=null;
         root=column(); root.setBackgroundColor(0xFFF1F2F5);
-        root.setPadding(dp(18),dp(14),dp(18),dp(12));
+        root.setPadding(dp(16),dp(12),dp(16),dp(8));
         LinearLayout top=row(), brandGroup=row();
         TextView mark=text("D",19,Color.WHITE,true);mark.setGravity(Gravity.CENTER);
         mark.setBackground(shape(0xFF315FEA,14,0));mark.setPadding(dp(11),dp(9),dp(11),dp(9));
@@ -125,7 +125,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(-2,-2);bp.leftMargin=dp(11);
         brandGroup.addView(brandText,bp);top.addView(brandGroup,new LinearLayout.LayoutParams(0,-2,1));
         TextView settings=text("⚙",20,0xFF40516B,true);settings.setGravity(Gravity.CENTER);
-        settings.setBackground(shape(Color.WHITE,18,0x00FFFFFF));
+        settings.setBackground(shape(Color.WHITE,15,0xFFE0E6F0));
         settings.setMinimumWidth(dp(46));settings.setMinimumHeight(dp(46));
         settings.setContentDescription("Open settings");settings.setOnClickListener(v->showSettingsCenter());
         top.addView(settings);root.addView(top);
@@ -133,14 +133,14 @@ public class MainActivity extends Activity {
         pageHeading.addView(text(title,25,0xFF152238,true));
         TextView sub=text(subtitle,12,0xFF738198,false);sub.setLineSpacing(dp(3),1.05f);
         pageHeading.addView(sub);
-        LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(-1,-2);hp.topMargin=dp(18);hp.bottomMargin=dp(3);
+        LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(-1,-2);hp.topMargin=dp(19);hp.bottomMargin=dp(3);
         root.addView(pageHeading,hp);
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(false);scroll.setClipToPadding(false);
         scroll.setVerticalScrollBarEnabled(false);scroll.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
-        content=column();content.setPadding(0,dp(15),0,dp(30));scroll.addView(content);
+        content=column();content.setPadding(0,dp(16),0,dp(24));scroll.addView(content);
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout nav=row();nav.setGravity(Gravity.CENTER);nav.setPadding(dp(6),dp(6),dp(6),dp(6));
-        nav.setBackground(shape(Color.WHITE,27,0x00FFFFFF));nav.setElevation(dp(8));
+        nav.setBackground(shape(Color.WHITE,20,0xFFE0E6F0));nav.setElevation(dp(7));
         String[] labels={"⌂\\nHome","▤\\nFiles","◉\\nGitHub","☁\\nCloud"};
         Runnable[] jobs={()->showHome(),()->{if(workspaceUri==null)pickFolder();else showExplorer();},()->showGitHub(),()->showCloudWorkspace()};
         int selected=title.equals("Home")?0:(title.contains("Explorer")||title.contains("Editor")||title.contains("Files")?1:
@@ -152,23 +152,23 @@ public class MainActivity extends Activity {
             if(active)item.setBackground(shape(0xFFEDF2FF,14,0));
             nav.addView(item,new LinearLayout.LayoutParams(0,-2,1));item.setOnClickListener(v->jobs[index].run());
         }
-        LinearLayout.LayoutParams np=new LinearLayout.LayoutParams(-1,-2);np.topMargin=dp(11);root.addView(nav,np);
+        LinearLayout.LayoutParams np=new LinearLayout.LayoutParams(-1,-2);np.topMargin=dp(9);root.addView(nav,np);
         setContentView(root);
     }
 
     private void base(String title) { base(title, ""); }
 
     private void card(View child) {
-        LinearLayout wrap=column();wrap.setPadding(dp(17),dp(16),dp(17),dp(16));
-        wrap.setBackground(shape(Color.WHITE,28,0x00FFFFFF));wrap.setElevation(0);
-        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.bottomMargin=dp(15);
+        LinearLayout wrap=column();wrap.setPadding(dp(16),dp(15),dp(16),dp(15));
+        wrap.setBackground(shape(Color.WHITE,19,0xFFE3E9F2));wrap.setElevation(dp(2));
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.bottomMargin=dp(13);
         wrap.addView(child);content.addView(wrap,p);
     }
 
     private TextView action(String label,Runnable run) {
-        TextView v=text(label,14,0xFF2459B8,true);v.setGravity(Gravity.CENTER_VERTICAL);
-        v.setMinHeight(dp(54));v.setPadding(dp(17),dp(13),dp(17),dp(13));
-        v.setBackground(shape(0xFFEFF3FC,17,0x00FFFFFF));v.setOnClickListener(w->run.run());
+        TextView v=text(label,13,0xFF2459B8,true);v.setGravity(Gravity.CENTER_VERTICAL);
+        v.setMinHeight(dp(50));v.setPadding(dp(15),dp(12),dp(15),dp(12));
+        v.setBackground(shape(0xFFF1F5FF,14,0xFFE0E8F8));v.setOnClickListener(w->run.run());
         return v;
     }
 
@@ -196,41 +196,37 @@ public class MainActivity extends Activity {
     }
 
 
-    // One UI-inspired category rows: clear icon, title, supporting text and generous touch area.
+    // One UI-inspired category rows with clear hierarchy and generous touch targets.
     private View menuItem(String symbol, String title, String detail, int accent, Runnable run, boolean divider) {
         LinearLayout item=row();
-        item.setMinimumHeight(dp(76));
-        TextView icon=text(symbol,21,Color.WHITE,true);
+        item.setMinimumHeight(dp(70));
+        TextView icon=text(symbol,20,Color.WHITE,true);
         icon.setGravity(Gravity.CENTER);
         icon.setBackground(shape(accent,50,0));
-        icon.setWidth(dp(48)); icon.setHeight(dp(48));
-        LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(dp(48),dp(48));
+        LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(dp(44),dp(44));
         ip.rightMargin=dp(14); item.addView(icon,ip);
         LinearLayout labels=column();
-        labels.addView(text(title,16,0xFF171B24,false));
+        labels.addView(text(title,15,0xFF171B24,false));
         TextView sub=text(detail,11,0xFF818792,false);
-        sub.setMaxLines(2); sub.setLineSpacing(dp(1),1f);
+        sub.setMaxLines(2);
         LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(-1,-2);sp.topMargin=dp(3);
         labels.addView(sub,sp);
         item.addView(labels,new LinearLayout.LayoutParams(0,-2,1));
-        TextView arrow=text("›",27,0xFF9AA0AA,false);arrow.setGravity(Gravity.CENTER);
-        item.addView(arrow,new LinearLayout.LayoutParams(dp(22),-1));
-        item.setPadding(dp(1),dp(7),dp(1),dp(7));
+        TextView arrow=text("›",25,0xFF9AA0AA,false);arrow.setGravity(Gravity.CENTER);
+        item.addView(arrow,new LinearLayout.LayoutParams(dp(20),-1));
+        item.setPadding(dp(1),dp(6),dp(1),dp(6));
         item.setBackgroundResource(android.R.drawable.list_selector_background);
         item.setOnClickListener(v->run.run());
         if(!divider)return item;
         LinearLayout wrap=column();wrap.addView(item);
-        View lineView=new View(this);lineView.setBackgroundColor(0xFFE5E6EA);
-        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(1));lp.leftMargin=dp(62);
+        View lineView=new View(this);lineView.setBackgroundColor(0xFFE7E8EC);
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(1));lp.leftMargin=dp(58);
         wrap.addView(lineView,lp);return wrap;
     }
-
     private LinearLayout menuGroup(String heading) {
         LinearLayout group=column();
         if(heading!=null&&!heading.isEmpty()){
-            TextView label=sectionLabel(heading);
-            LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(-1,-2);
-            hp.bottomMargin=dp(8);group.addView(label,hp);
+            group.addView(sectionLabel(heading));
         }
         return group;
     }
@@ -242,7 +238,7 @@ public class MainActivity extends Activity {
         android.graphics.drawable.GradientDrawable heroBg = new android.graphics.drawable.GradientDrawable(
             android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
             new int[]{0xFF174AAB, 0xFF3979E5});
-        heroBg.setCornerRadius(dp(25)); hero.setBackground(heroBg);
+        heroBg.setCornerRadius(dp(20)); hero.setBackground(heroBg);
         hero.addView(text("DROIDFORGE WORKSPACE", 10, 0xFFD9E8FF, true));
         TextView headline = text("Build from your pocket.", 22, Color.WHITE, true);
         LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(-1, -2); hp.topMargin = dp(9);
@@ -288,7 +284,7 @@ public class MainActivity extends Activity {
         for (int i = 0; i < metricData.length; i++) {
             LinearLayout metric = column();
             metric.setPadding(dp(12), dp(12), dp(10), dp(12));
-            metric.setBackground(shape(Color.WHITE, 19, 0x00FFFFFF));
+            metric.setBackground(shape(Color.WHITE, 15, 0xFFE2E8F1));
             metric.addView(text(metricData[i][0], 9, 0xFF7B899D, true));
             TextView value = text(metricData[i][1], 21, 0xFF1D4FC4, true);
             LinearLayout.LayoutParams vp = new LinearLayout.LayoutParams(-1, -2);
@@ -2506,32 +2502,118 @@ public class MainActivity extends Activity {
             () -> showBuildAutomation(), () -> showCodingAssistant(), () -> showProjectAgent(),
             () -> showModelLibrary(), () -> showSettingsCenter(), () -> showWorkspaceCenter()
         };
-        LinearLayout studioMenu=menuGroup("DEVELOPMENT MODULES");
-        String[] symbols={"▤","✓","◉","⌕","⚙","✦","▦","◇","⚙","☷"};
-        int[] accents={0xFF3478E5,0xFF25A36F,0xFF2879C8,0xFFDB8B31,0xFF7456E8,
-            0xFF268EAE,0xFF20A47A,0xFF8A67D8,0xFFDF6B8B,0xFF607D9C};
         for (int i=0;i<groups.length;i++) {
             final int index=i;
-            studioMenu.addView(menuItem(symbols[i],groups[i][0],groups[i][1],accents[i],jobs[index],i<groups.length-1));
+            LinearLayout item=column();
+            item.addView(text(groups[i][0], 10, 0xFF718096, true));
+            TextView description=text(groups[i][1], 12, 0xFF26364B, false);
+            description.setLineSpacing(dp(2),1f);
+            LinearLayout.LayoutParams d=new LinearLayout.LayoutParams(-1,-2);d.topMargin=dp(5);item.addView(description,d);
+            item.addView(action(groups[i][2]+"  →",jobs[index]));
+            card(item);
         }
-        card(studioMenu);
-        content.addView(text("Advanced modules",15,ink,true));
-        LinearLayout advanced=menuGroup("");
-        advanced.addView(menuItem("⌘","Code Editor Pro","Advanced source editing tools",0xFF3478E5,
-            ()->{if(workspaceUri==null)pickFolder();else showExplorer();},true));
-        advanced.addView(menuItem("▧","Advanced Project Templates","Starter files for common projects",0xFF20A47A,
-            ()->showAdvancedTemplates(),true));
-        advanced.addView(menuItem("▣","Backup & Restore","Create or restore workspace ZIP backups",0xFF2879C8,
-            ()->showBackupRestore(),true));
-        advanced.addView(menuItem("◇","Plugin Manager","Enable or disable built-in modules",0xFF7456E8,
-            ()->showPluginManager(),true));
-        advanced.addView(menuItem("◈","Security Center","Review storage and credential boundaries",0xFFDB8B31,
-            ()->showSecurityCenter(),true));
-        advanced.addView(menuItem("◷","Performance Center","Diagnostics and editor preferences",0xFF25A36F,
-            ()->showPerformanceCenter(),true));
-        advanced.addView(menuItem("⇄","Integration Center","Connected module status",0xFF607D9C,
-            ()->showIntegrationCenter(),false));
-        card(advanced);
+        content.addView(text("Advanced modules", 15, ink, true));
+        content.addView(action("Code Editor Pro", () -> { if(workspaceUri==null)pickFolder();else showExplorer(); }));
+        content.addView(action("Advanced Project Templates", () -> showAdvancedTemplates()));
+        content.addView(action("Backup & Restore", () -> showBackupRestore()));
+        content.addView(action("Plugin Manager", () -> showPluginManager()));
+        content.addView(action("Security Center", () -> showSecurityCenter()));
+        content.addView(action("Performance Center", () -> showPerformanceCenter()));
+        content.addView(action("Integration Center", () -> showIntegrationCenter()));
+        recordDiagnostic("Developer Studio opened");
+    }
+
+    private void indentSelection() {
+        if(editor==null)return; Editable e=editor.getText(); int a=editor.getSelectionStart(),b=editor.getSelectionEnd();
+        int start=e.toString().lastIndexOf("\n",Math.max(0,a-1))+1; int end=e.toString().indexOf("\n",Math.max(a,b));if(end<0)end=e.length();
+        String block=e.subSequence(start,end).toString().replace("\n","\n    ");e.replace(start,end,"    "+block);
+        editor.setSelection(Math.min(editor.length(),a+4),Math.min(editor.length(),b+4));
+    }
+    private void unindentSelection() {
+        if(editor==null)return;Editable e=editor.getText();int a=editor.getSelectionStart(),b=editor.getSelectionEnd();
+        int start=e.toString().lastIndexOf("\n",Math.max(0,a-1))+1;int end=e.toString().indexOf("\n",Math.max(a,b));if(end<0)end=e.length();
+        String[] lines=e.subSequence(start,end).toString().split("\n",-1);StringBuilder out=new StringBuilder();
+        for(int i=0;i<lines.length;i++){if(i>0)out.append("\n");String line=lines[i];out.append(line.startsWith("    ")?line.substring(4):line.startsWith("\t")?line.substring(1):line);}
+        e.replace(start,end,out.toString());editor.setSelection(Math.max(0,a-4),Math.max(0,b-4));
+    }
+    private void duplicateCurrentLine() {
+        if(editor==null)return;Editable e=editor.getText();int c=editor.getSelectionStart();int start=e.toString().lastIndexOf("\n",Math.max(0,c-1))+1;int end=e.toString().indexOf("\n",c);if(end<0)end=e.length();
+        String line=e.subSequence(start,end).toString();e.insert(end,"\n"+line);editor.setSelection(Math.min(editor.length(),end+1+line.length()));
+    }
+
+    private void matchEditorBracket() {
+        if (editor == null) return;
+        int match = EditorTextPolicy.findMatchingBracket(editor.getText().toString(), editor.getSelectionStart());
+        if (match < 0) { Toast.makeText(this, "No matching bracket found at the cursor", Toast.LENGTH_SHORT).show(); return; }
+        editor.requestFocus();
+        editor.setSelection(match, match + 1);
+        Toast.makeText(this, "Matching bracket selected", Toast.LENGTH_SHORT).show();
+    }
+
+    private void toggleEditorComment() {
+        if (editor == null) return;
+        int start = editor.getSelectionStart(), end = editor.getSelectionEnd();
+        String source = editor.getText().toString();
+        String updated = EditorTextPolicy.toggleLineComment(source, start, end, "//");
+        if (updated.equals(source)) return;
+        editor.setText(updated);
+        editor.setSelection(Math.min(start, editor.length()), Math.min(end, editor.length()));
+    }
+
+    private void trimEditorWhitespace() {
+        if (editor == null) return;
+        int start = editor.getSelectionStart(), end = editor.getSelectionEnd();
+        String source = editor.getText().toString();
+        String updated = EditorTextPolicy.trimTrailingWhitespace(source);
+        if (updated.equals(source)) { Toast.makeText(this, "No trailing spaces found", Toast.LENGTH_SHORT).show(); return; }
+        editor.setText(updated);
+        editor.setSelection(Math.min(start, editor.length()), Math.min(end, editor.length()));
+        Toast.makeText(this, "Trailing spaces removed", Toast.LENGTH_SHORT).show();
+    }
+
+    private void moveEditorLine(int direction) {
+        if (editor == null) return;
+        int caret = editor.getSelectionStart();
+        String source = editor.getText().toString();
+        int line = EditorTextPolicy.lineNumberAt(source, caret);
+        String updated = EditorTextPolicy.moveLine(source, caret, direction);
+        if (updated.equals(source)) { Toast.makeText(this, direction < 0 ? "Already on the first line" : "Already on the last line", Toast.LENGTH_SHORT).show(); return; }
+        editor.setText(updated);
+        int newStart = EditorTextPolicy.lineStartForNumber(updated, direction < 0 ? line - 1 : line + 1);
+        int oldStart = EditorTextPolicy.lineStartForNumber(source, line);
+        editor.setSelection(Math.min(newStart + Math.max(0, caret - oldStart), editor.length()));
+    }
+
+    private int terminalActiveTab=0;
+    private void showLocalTerminal() {
+        base("Local Terminal","Safe project console · command allowlist · no arbitrary shell execution.");
+        android.content.SharedPreferences prefs=getSharedPreferences("droidforge_terminal",MODE_PRIVATE);
+        LinearLayout tabs=row();
+        final TextView output=text("",12,0xFFE7EDF7,false);
+        output.setTypeface(Typeface.MONOSPACE);output.setTextIsSelectable(true);
+        output.setPadding(dp(12),dp(12),dp(12),dp(12));output.setBackground(shape(0xFF172231,14,0));
+        ScrollView scroll=new ScrollView(this);scroll.addView(output);
+        final EditText input=new EditText(this);input.setSingleLine(true);input.setHint("help");
+        Runnable load=()->{String saved=prefs.getString("session_"+terminalActiveTab,"");output.setText(saved.isEmpty()?"DroidForge Terminal · Session "+(terminalActiveTab+1)+"\nType help for commands.\n":saved);scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));};
+        for(int i=0;i<3;i++){final int index=i;tabs.addView(action("Tab "+(i+1),()->{terminalActiveTab=index;load.run();}));}
+        content.addView(tabs);content.addView(scroll,new LinearLayout.LayoutParams(-1,dp(300)));
+        LinearLayout commandRow=row();commandRow.addView(input,new LinearLayout.LayoutParams(0,-2,1));
+        commandRow.addView(action("Run",()->executeTerminalCommand(input,output,scroll,prefs)));
+        content.addView(commandRow);
+        LinearLayout tools=row();
+        tools.addView(action("⌘ Commands",()->showTerminalCommandPalette(input)));
+        tools.addView(action("History",()->showTerminalHistory(input,prefs)));
+        tools.addView(action("Tasks",()->showTerminalTasks()));
+        tools.addView(action("Search output",()->showTerminalOutputSearch(output)));
+        tools.addView(action("Copy output",()->copyTerminalOutput(output)));
+        content.addView(tools);
+        LinearLayout tools2=row();
+        tools2.addView(action("Build logs",()->openGitHubWeb("https://github.com/"+githubRepository+"/actions")));
+        tools2.addView(action("Settings",()->showTerminalSettings()));
+        tools2.addView(action("Run batch",()->showTerminalBatchDialog(input,output,scroll,prefs)));
+        tools2.addView(action("Clear",()->{output.setText("");prefs.edit().putString("session_"+terminalActiveTab,"").apply();}));
+        content.addView(tools2);
+        load.run();
         content.addView(action("← Developer Studio",()->showDeveloperStudio()));
     }
     private void executeTerminalCommand(EditText input,TextView output,ScrollView scroll,android.content.SharedPreferences prefs){
