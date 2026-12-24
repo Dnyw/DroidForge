@@ -135,13 +135,13 @@ public class MainActivity extends Activity {
         pageHeading.addView(sub);
         LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(-1,-2);hp.topMargin=dp(19);hp.bottomMargin=dp(3);
         root.addView(pageHeading,hp);
-        ScrollView scroll=new ScrollView(this);scroll.setFillViewport(false);scroll.setClipToPadding(false);
+        ScrollView scroll=new ScrollView(this);scroll.setFillViewport(false);scroll.setClipToPadding(true);
         scroll.setVerticalScrollBarEnabled(false);scroll.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
         content=column();content.setPadding(0,dp(16),0,dp(24));scroll.addView(content);
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout nav=row();nav.setGravity(Gravity.CENTER);nav.setPadding(dp(6),dp(6),dp(6),dp(6));
-        nav.setBackground(shape(Color.WHITE,20,0xFFE0E6F0));nav.setElevation(dp(7));
-        String[] labels={"⌂\\nHome","▤\\nFiles","◉\\nGitHub","☁\\nCloud"};
+        nav.setBackground(shape(Color.WHITE,20,0xFFE0E6F0));nav.setElevation(0f);
+        String[] labels={"⌂\nHome","▤\nFiles","◉\nGitHub","☁\nCloud"};
         Runnable[] jobs={()->showHome(),()->{if(workspaceUri==null)pickFolder();else showExplorer();},()->showGitHub(),()->showCloudWorkspace()};
         int selected=title.equals("Home")?0:(title.contains("Explorer")||title.contains("Editor")||title.contains("Files")?1:
             (title.contains("GitHub")||title.contains("Repository")||title.contains("Pull request")||title.contains("Issue")?2:
@@ -160,7 +160,7 @@ public class MainActivity extends Activity {
 
     private void card(View child) {
         LinearLayout wrap=column();wrap.setPadding(dp(16),dp(15),dp(16),dp(15));
-        wrap.setBackground(shape(Color.WHITE,19,0xFFE3E9F2));wrap.setElevation(dp(2));
+        wrap.setBackground(shape(Color.WHITE,19,0xFFE3E9F2));wrap.setElevation(0f);
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.bottomMargin=dp(13);
         wrap.addView(child);content.addView(wrap,p);
     }
@@ -233,83 +233,26 @@ public class MainActivity extends Activity {
 
     private void showHome() {
         base("Home", "Your pocket development environment.");
-        LinearLayout hero = column();
-        hero.setPadding(dp(18), dp(18), dp(18), dp(18));
-        android.graphics.drawable.GradientDrawable heroBg = new android.graphics.drawable.GradientDrawable(
-            android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
-            new int[]{0xFF174AAB, 0xFF3979E5});
-        heroBg.setCornerRadius(dp(20)); hero.setBackground(heroBg);
-        hero.addView(text("DROIDFORGE WORKSPACE", 10, 0xFFD9E8FF, true));
-        TextView headline = text("Build from your pocket.", 22, Color.WHITE, true);
-        LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(-1, -2); hp.topMargin = dp(9);
-        hero.addView(headline, hp);
-        TextView desc = text("Code, explore repositories and run cloud builds from Android.", 12, 0xFFEAF2FF, false);
-        desc.setLineSpacing(dp(2), 1f);
-        LinearLayout.LayoutParams dp0 = new LinearLayout.LayoutParams(-1, -2); dp0.topMargin = dp(5);
-        hero.addView(desc, dp0);
-        TextView open = text(workspaceUri == null ? "＋  Select project folder" : "✓  Project folder connected", 13, Color.WHITE, true);
-        open.setGravity(Gravity.CENTER); open.setPadding(dp(13), dp(12), dp(13), dp(12));
-        open.setBackground(shape(0xFF123D91, 12, 0));
-        LinearLayout.LayoutParams op = new LinearLayout.LayoutParams(-1, -2); op.topMargin = dp(15);
-        hero.addView(open, op); open.setOnClickListener(v -> pickFolder());
-        card(hero);
-
-        LinearLayout tools=menuGroup("WORKSPACE TOOLS");
-        tools.addView(menuItem("▤","File Explorer","Browse and organize project files",0xFF3478E5,
+        LinearLayout project=column();
+        project.addView(text("Project workspace",18,ink,true));
+        TextView state=text(workspaceUri==null?"No project folder selected":"Project folder connected",13,muted,false);
+        state.setPadding(0,dp(6),0,dp(10));project.addView(state);
+        project.addView(action(workspaceUri==null?"＋  Select project folder":"Change project folder",()->pickFolder()));
+        card(project);
+        LinearLayout tools=menuGroup("Workspace tools");
+        tools.addView(menuItem("▤","File Explorer","Browse project files",0xFF3478E5,
             ()->{if(workspaceUri==null)pickFolder();else showExplorer();},true));
-        tools.addView(menuItem("⌘","Code Editor","Edit source files and manage tabs",0xFF7456E8,
-            ()->{if(workspaceUri==null)pickFolder();else showExplorer();},true));
-        tools.addView(menuItem("◉","GitHub","Repositories, branches and pull requests",0xFF2879C8,
-            ()->showGitHub(),true));
-        tools.addView(menuItem("☁","Cloud Workspace","Build and test with GitHub Actions",0xFF20A47A,
-            ()->showCloudWorkspace(),false));
+        tools.addView(menuItem("⌘","Code Editor","Continue editing",0xFF7456E8,
+            ()->{if(openDocuments.isEmpty()){if(workspaceUri==null)pickFolder();else showExplorer();}
+            else activateDocument(Math.max(0,Math.min(activeDocument,openDocuments.size()-1)));},true));
+        tools.addView(menuItem("▦","Developer Studio","Templates, testing and advanced tools",0xFF2879C8,
+            ()->showDeveloperStudio(),false));
         card(tools);
-
-        LinearLayout status = column();
-        status.addView(text("CURRENT STATUS", 11, 0xFF718096, true));
-        status.addView(text("Open documents  ·  " + openDocuments.size() +
-            (countDirtyDocuments() > 0 ? "  ·  " + countDirtyDocuments() + " unsaved" : ""), 12, ink, false));
-        status.addView(text("Project folder  ·  " + (workspaceUri == null ? "Not selected" : "Connected"), 12, ink, false));
-        status.addView(text("GitHub account  ·  " + (getGitHubToken() == null ? "Not connected" : "Token stored securely"), 12, ink, false));
-        status.addView(text("Local GGUF  ·  " + (selectedModelUri == null ? "Not selected" : "Reference saved"), 12, ink, false));
+        LinearLayout status=column();
+        status.addView(text("Workspace status",16,ink,true));
+        TextView summary=text(openDocuments.size()+" open tabs  ·  "+countDirtyDocuments()+" unsaved",13,muted,false);
+        summary.setPadding(0,dp(6),0,0);status.addView(summary);
         card(status);
-
-        // Compact dashboard metrics make the workspace state scannable at phone width.
-        LinearLayout metrics = row();
-        String[][] metricData = {
-            {"OPEN TABS", String.valueOf(openDocuments.size()), "Editor"},
-            {"UNSAVED", String.valueOf(countDirtyDocuments()), "Changes"},
-            {"PROJECT", workspaceUri == null ? "—" : "OK", "Folder"}
-        };
-        for (int i = 0; i < metricData.length; i++) {
-            LinearLayout metric = column();
-            metric.setPadding(dp(12), dp(12), dp(10), dp(12));
-            metric.setBackground(shape(Color.WHITE, 15, 0xFFE2E8F1));
-            metric.addView(text(metricData[i][0], 9, 0xFF7B899D, true));
-            TextView value = text(metricData[i][1], 21, 0xFF1D4FC4, true);
-            LinearLayout.LayoutParams vp = new LinearLayout.LayoutParams(-1, -2);
-            vp.topMargin = dp(4);
-            metric.addView(value, vp);
-            metric.addView(text(metricData[i][2], 10, 0xFF7B899D, false));
-            LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(0, -2, 1);
-            if (i > 0) mp.leftMargin = dp(7);
-            metrics.addView(metric, mp);
-        }
-        LinearLayout.LayoutParams metricParams = new LinearLayout.LayoutParams(-1, -2);
-        metricParams.bottomMargin = dp(12);
-        content.addView(metrics, metricParams);
-
-        content.addView(text("QUICK ACCESS", 10, 0xFF7B899D, true));
-        content.addView(action("▦  Open Developer Studio", () -> showDeveloperStudio()));
-        content.addView(action("✓  Testing & Quality Center", () -> showTestingCenter()));
-        content.addView(action("⌘  Workspace Command Center", () -> showWorkspaceCenter()));
-        content.addView(action("▤  Continue recent editor session", () -> {
-            if (openDocuments.isEmpty()) {
-                if (workspaceUri == null) pickFolder(); else showExplorer();
-            } else activateDocument(Math.max(0, Math.min(activeDocument, openDocuments.size() - 1)));
-        }));
-        TextView foot = text("Cloud builds run on temporary GitHub Actions runners. Download artifacts from completed runs to keep build outputs.", 10, 0xFF8290A3, false);
-        foot.setPadding(dp(3), dp(8), dp(3), dp(4)); content.addView(foot);
     }
 
     private void pickFolder() {
@@ -3057,7 +3000,7 @@ public class MainActivity extends Activity {
             OutputStream raw=getContentResolver().openOutputStream(zipUri,"w");if(raw==null)throw new IOException("Cannot open backup output");
             java.util.zip.ZipOutputStream zip=new java.util.zip.ZipOutputStream(raw);int[] count={0};
             zipWorkspaceFolder(workspaceUri,"",zip,0,count);zip.finish();zip.close();
-            new AlertDialog.Builder(this).setTitle("Backup created").setMessage(fileName+"\\nFiles archived: "+count[0]+"\\n\\nMove this ZIP outside the project folder to keep it as a separate backup.").setPositiveButton("OK",null).show();
+            new AlertDialog.Builder(this).setTitle("Backup created").setMessage(fileName+"\nFiles archived: "+count[0]+"\\n\\nMove this ZIP outside the project folder to keep it as a separate backup.").setPositiveButton("OK",null).show();
             recordDiagnostic("Workspace ZIP backup created: "+count[0]+" entries");
         }catch(Exception e){new AlertDialog.Builder(this).setTitle("Backup failed").setMessage(e.getMessage()).setPositiveButton("OK",null).show();}
     }
